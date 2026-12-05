@@ -172,6 +172,36 @@ class DataNascimentoTests(IdentChatTests):
  def test_long_dates(self):
   self.assertEqual(s.parse_date('nasci em 3 de março de 1990').isoformat(),'1990-03-03');self.assertEqual(s.parse_date('07/12/72').isoformat(),'1972-12-07');self.assertEqual(s.parse_date('1 janeiro 2001').isoformat(),'2001-01-01')
 
+class CareTests(Base):
+ def setUp(self):
+  super().setUp();self.login();self.pat.post('/api/cases/'+self.p+'/chat',json={'text':'Tenho 58 anos, sou hipertenso e minha PA é 150/95'})
+ def test_rules_suggestion_has_safety_lines(self):
+  c=self.pro.post('/api/cases/'+self.p+'/care/suggest').json()['care']
+  self.assertEqual(c['status'],'rascunho');t=' '.join(c['sinais']);self.assertIn('192',t);self.assertIn('188',t);self.assertTrue(any('pressão' in x for x in c['orientacoes']));self.assertTrue(c['lembretes'])
+  self.assertIsNone(self.pat.get('/api/cases/'+self.p).json()['care'])
+ def test_release_and_patient_view(self):
+  self.assertEqual(self.pat.post('/api/cases/'+self.p+'/care/suggest').status_code,401)
+  r=self.pro.post('/api/cases/'+self.p+'/care',json={'orientacoes':['Beba água.'],'sinais':['Dor forte: procure urgência.'],'lembretes':[{'quando':'10/12/2026 às 09:00','texto':'Medir PA'}],'release':True}).json()
+  self.assertEqual(r['care']['status'],'liberado');v=self.pat.get('/api/cases/'+self.p).json()['care'];self.assertEqual(v['orientacoes'],['Beba água.']);self.assertNotIn('source',v)
+  self.assertTrue(any('192' in x for x in v['sinais']) and any('188' in x for x in v['sinais']))
+  self.assertTrue(any(e['type']=='plano_acompanhamento' for e in r['events']))
+ def test_release_needs_orientation(self):
+  self.assertEqual(self.pro.post('/api/cases/'+self.p+'/care',json={'release':True}).status_code,422)
+ def test_ai_suggestion_and_fallback(self):
+  out='{"orientacoes":["Descanse."],"sinais":["Piora: procure UPA."],"lembretes":[{"em_dias":3,"hora":"10:00","texto":"Anotar sintomas"}]}'
+  with patch.object(s,'key',return_value='k'),patch.object(s,'ask_model',AsyncMock(return_value=out)):
+   c=self.pro.post('/api/cases/'+self.p+'/care/suggest?ai=1').json()['care']
+  self.assertEqual(c['source'],'ia');self.assertEqual(c['orientacoes'],['Descanse.']);self.assertTrue(any('188' in x for x in c['sinais']))
+  with patch.object(s,'key',return_value='k'),patch.object(s,'ask_model',AsyncMock(side_effect=ValueError('x'))):
+   c=self.pro.post('/api/cases/'+self.p+'/care/suggest?ai=1').json()['care']
+  self.assertEqual(c['source'],'regras')
+ def test_reevaluation_flow(self):
+  self.assertEqual(self.pat.post('/api/cases/'+self.p+'/care/reeval',json={'motivo':'Continuo com dor'}).status_code,409)
+  self.pro.post('/api/cases/'+self.p+'/care',json={'orientacoes':['Beba água.'],'release':True})
+  r=self.pat.post('/api/cases/'+self.p+'/care/reeval',json={'motivo':'Continuo com dor de cabeça'}).json();self.assertEqual(r['care']['reeval']['status'],'solicitada');self.assertIn('Reavaliação',r['booking'])
+  self.assertEqual(self.pat.post('/api/cases/'+self.p+'/care/reeval',json={'motivo':'outra'}).status_code,409)
+  self.assertEqual(self.pat.post('/api/cases/'+self.p+'/care/reeval/confirm',json={'quando':'x'}).status_code,401)
+  o=self.pro.post('/api/cases/'+self.p+'/care/reeval/confirm',json={'quando':'12/12 às 14h'}).json();self.assertEqual(o['care']['reeval']['status'],'confirmada')
 class IconTests(Base):
  def test_icons_served(self):
   for u in ('/favicon.ico','/static/icon.svg','/static/icon-512.png','/static/manifest.webmanifest'):self.assertEqual(self.pat.get(u).status_code,200,u)

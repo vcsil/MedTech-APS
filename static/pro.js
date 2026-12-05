@@ -7,13 +7,13 @@ async function refresh(){try{people=await api('/cases')}catch(e){if(e.status===4
 async function act(id,action,text='',extra={}){try{const x=await api('/cases/'+id+'/action','POST',{action,text,...extra});const i=people.findIndex(q=>q.id===x.id);if(i>=0)people[i]=x;render();return true}catch(e){if(e.status===401)showLogin();notify(e.message);return false}}
 const born=q=>(q.created||(q.messages[0]||{}).at||0);
 const fs={cls:localStorage.getItem('f_cls')||'all',sort:localStorage.getItem('f_sort')||'prio'};
-function shown(){const isC=q=>!!q.closed,lv=q=>isC(q)?-1:q.priority.level+(q.priority.elevated?.5:0);
+function shown(){const isC=q=>!!q.closed&&!((q.care||{}).reeval&&q.care.reeval.status==='solicitada'),lv=q=>isC(q)?-1:q.priority.level+(q.priority.elevated?.5:0);
 let l=people.filter(q=>fs.cls==='all'||(fs.cls==='closed'?isC(q):(!isC(q)&&String(q.priority.level)===fs.cls)));
 l.sort(fs.sort==='recent'?(a,b)=>b.updated-a.updated:fs.sort==='arrival'?(a,b)=>born(a)-born(b):(a,b)=>lv(b)-lv(a)||b.updated-a.updated);
 $('fCount').textContent=l.length===people.length?l.length+' pacientes':l.length+' de '+people.length+' pacientes';return l}
 function render(){
 $('counts').innerHTML=[['Alerta',3],['Revisão',2],['Acompanhamento',1],['Novas',0]].map(([l,n])=>`<span><b>${people.filter(q=>q.priority.level===n).length}</b> ${l}</span>`).join('');
-const isClosed=q=>!!q.closed,lvl=q=>isClosed(q)?-1:q.priority.level+(q.priority.elevated?.5:0);
+const isClosed=q=>!!q.closed&&!((q.care||{}).reeval&&q.care.reeval.status==='solicitada'),lvl=q=>isClosed(q)?-1:q.priority.level+(q.priority.elevated?.5:0);
 const open=people.filter(q=>!isClosed(q)),alerts=open.filter(q=>q.priority.level===3);
 if(seenAlerts===null)seenAlerts=new Set(alerts.map(q=>q.id));else{const fresh=alerts.filter(q=>!seenAlerts.has(q.id));seenAlerts=new Set(alerts.map(q=>q.id));if(fresh.length)notify('⚠ Novo paciente em ALERTA: '+fresh.map(q=>q.name).join(', '))}
 document.title=(alerts.length?'('+alerts.length+' alerta'+(alerts.length>1?'s':'')+') ':'')+'MedTech APS · Profissional';
@@ -29,7 +29,7 @@ $('askLog').innerHTML=(q.pro_chat||[]).map(m=>`<div class="bubble ${m.role==='pr
 $('history').innerHTML=(q.history||[]).slice().reverse().map(h=>`<div class="fact"><b>${esc(h.label)}</b><small>${esc(when(h.at))} · ${esc(h.reason)}</small></div>`).join('')||'Sem histórico.';$('rules').innerHTML=rulesHTML(q.priority.rules);
 const cl=q.clinical||{};$('clinicalBox').classList.toggle('hidden',!cl.active);$('clinicalStatus').textContent=cl.active?`${cl.answered}/${cl.total} domínios`:'';{const fl=cl.fields||[],got=fl.filter(f=>f.values.length),none=fl.filter(f=>!f.values.length);$('clinicalFields').innerHTML=got.map(f=>`<div class="fact"><b>${esc(f.label)}</b><div class="val">${esc(f.values.join('; '))}</div><small>${esc(f.source)}</small></div>`).join('')+(none.length?`<details class="compact"><summary>${none.length} domínio${none.length>1?'s':''} sem informação</summary><div class="chips">${none.map(f=>`<span class="chip">${esc(f.label)} · ${esc(f.status)}</span>`).join('')}</div></details>`:'')}
 $('summary').innerHTML=`<div class="fact"><b>Resumo para o profissional</b><div class="val">${esc(q.priority.reason)}</div><small>Consentimento: ${q.consent?'registrado em '+esc(when(q.consent.at)):'não registrado'}</small></div>${factsHTML(q,true)}<div class="fact"><b>Agendamento</b><div class="val">${esc(q.booking||'Não solicitado')}</div></div><div class="fact"><b>Plano pós-consulta</b><div class="val">${esc(q.plan||'Não registrado')}</div></div><div class="fact"><b>Seguimento</b><div class="val">${q.readings.map(r=>`${r.s}/${r.d} mmHg · ${esc(when(r.at))}`).join('<br>')||'Sem novas medidas'}</div></div>`;
-const r=q.referral,t=q.tele||{status:'nenhuma'},s=t.status;
+fillCare(q);const r=q.referral,t=q.tele||{status:'nenhuma'},s=t.status;
 $('referralPro').innerHTML=r?`<div class="fact"><b>Sugestão do sistema: ${esc(r.label)}</b><small>${esc(r.why)} A decisão é do profissional.</small></div>`:'<p class="muted">Triagem sem informações suficientes.</p>';
 $('teleStatus').innerHTML=`<b>Estado: ${esc(teleLabels[s]||s)}</b>${t.reason?`<small>Motivo do paciente: ${esc(t.reason)}</small>`:''}${t.when?`<small>Horário: ${esc(t.when)}</small>`:''}${t.notes?`<small>Observação: ${esc(t.notes)}</small>`:''}`;
 $('teleRoom').innerHTML=t.room&&['agendada','em_andamento'].includes(s)?`Link fictício: <code>${esc(fakeLink(t.room))}</code> · <a href="/sala/${esc(t.room)}" target="_blank" rel="noopener">Abrir sala simulada</a>`:'';
@@ -40,6 +40,21 @@ const d=q.decision||{};const set=(id,t)=>{$(id).textContent=t};set('m-prio',q.pr
 $('audit').innerHTML=`<div class="fact"><b>Decision 1 (experimental)</b><br>${esc(d.status==='ok'?'Intenção: '+d.intent+' · confiança '+Math.round(d.confidence*100)+'% (não é risco clínico)':d.status==='error'?'Falha: '+d.error:'Não executado')}<br><small>Modo: ${esc(q.mode)}</small></div><div class="fact"><b>Correções anteriores (${q.changes.length})</b><br>${q.changes.map(f=>esc(f.value)+'<br>').join('')||'Nenhuma'}</div>`+q.events.slice(-40).reverse().map(e=>`<div class="fact"><b>${esc(e.type)}</b><small>${esc(when(e.at))} · ${esc(e.detail)}</small></div>`).join('');
 }
 $('fClass').value=fs.cls;$('fSort').value=fs.sort;$('fClass').onchange=()=>{fs.cls=$('fClass').value;localStorage.setItem('f_cls',fs.cls);render()};$('fSort').onchange=()=>{fs.sort=$('fSort').value;localStorage.setItem('f_sort',fs.sort);render()};
+
+let careKey='';
+const lines=t=>t.split('\n').map(x=>x.trim()).filter(Boolean);
+const careBody=(rel)=>({orientacoes:lines($('careOri').value),sinais:lines($('careSin').value),lembretes:lines($('careLem').value).map(l=>{const i=l.indexOf('|');return i<0?{quando:'',texto:l}:{quando:l.slice(0,i).trim(),texto:l.slice(i+1).trim()}}),nota:$('careNota').value,release:rel});
+function fillCare(q){const c=q.care||{};const k=q.id+'|'+JSON.stringify(c);const ae=document.activeElement;if(k===careKey||(ae&&/^(TEXTAREA|INPUT)$/.test(ae.tagName)&&$('careForm').contains(ae)))return;careKey=k;
+$('careOri').value=(c.orientacoes||[]).join('\n');$('careSin').value=(c.sinais||[]).join('\n');$('careLem').value=(c.lembretes||[]).map(l=>l.quando+' | '+l.texto).join('\n');$('careNota').value=c.nota||'';
+$('careStatus').textContent=c.status==='liberado'?'Plano liberado ao paciente em '+when(c.released_at)+'. Alterações salvas ficam visíveis ao paciente.':c.status==='rascunho'?'Rascunho'+(c.source==='ia'?' sugerido pela IA':c.source==='regras'?' sugerido por regras':'')+': o paciente ainda não vê este plano.':'Nenhum plano ainda. Gere uma sugestão ou escreva o seu.';
+$('m-cuidado').textContent=c.status==='liberado'?'liberado':c.status==='rascunho'?'rascunho':'não criado';
+const r=c.reeval;$('careReeval').classList.toggle('hidden',!r);if(r){$('careReevalTxt').textContent=(r.status==='solicitada'?'Aguardando confirmação: ':'Confirmada'+(r.quando?' ('+r.quando+')':'')+': ')+r.motivo;$('careReevalForm').classList.toggle('hidden',r.status!=='solicitada')}}
+async function careCall(path,body,ok){if(!selected)return;try{const x=await api('/cases/'+selected+path,'POST',body||{});const i=people.findIndex(q=>q.id===x.id);if(i>=0)people[i]=x;careKey='';render();if(ok)notify(ok)}catch(e){if(e.status===401)showLogin();notify(e.message)}}
+$('careRules').onclick=()=>careCall('/care/suggest','','Sugestão por regras gerada. Revise antes de liberar.');
+$('careAI').onclick=async()=>{$('careAI').disabled=true;await careCall('/care/suggest?ai=1','','Sugestão gerada (IA ou regras). Revise antes de liberar.');$('careAI').disabled=false};
+$('careForm').onsubmit=e=>{e.preventDefault();careCall('/care',careBody(false),'Rascunho salvo.')};
+$('careRelease').onclick=()=>{if(confirm('Liberar este plano ao paciente? Confirme que você revisou o conteúdo.'))careCall('/care',careBody(true),'Plano liberado ao paciente.')};
+$('careReevalForm').onsubmit=e=>{e.preventDefault();careCall('/care/reeval/confirm',{quando:$('careReevalWhen').value},'Reavaliação confirmada.')};
 $('login').onsubmit=async e=>{e.preventDefault();try{await api('/pro/login','POST',{code:$('code').value});$('code').value='';await refresh()}catch(x){notify(x.message)}};
 $('logout').onclick=async()=>{await api('/pro/logout','POST',{});people=[];selected=null;showLogin()};
 $('seed').onclick=async()=>{try{for(const [seed,name] of [['hipertensao','Caso A · acompanhamento'],['corrimento','Caso B · relato de sintoma'],['medicacao','Caso C · reposição'],['alerta','Caso D · alerta']])await api('/cases','POST',{seed,name});await refresh();notify('Exemplos adicionados à fila.')}catch(e){notify(e.message)}};
