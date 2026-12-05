@@ -70,7 +70,8 @@ class CpfTests(Base):
   a=self.ident();self.pat.post('/api/cases/'+a['id']+'/chat',json={'text':'Tenho 58 anos'})
   self.assertEqual(self.pat.post('/api/cases/'+a['id']+'/new-episode').status_code,409)
   self.pat.post('/api/cases/'+a['id']+'/action',json={'action':'finish_patient','text':''})
-  b=self.ident();self.assertNotEqual(a['id'],b['id']);self.assertTrue(b['returning']);self.assertEqual(b['facts'][0]['value'],'58 anos');self.assertIsNone(b['closed'])
+  self.login();b=self.ident();self.assertEqual(a['id'],b['id']);self.assertTrue(b['returning']);self.assertEqual(b['facts'][0]['value'],'58 anos');self.assertIsNone(b['closed']);self.assertEqual(len([x for x in self.pro.get('/api/cases').json() if x.get('cpf_mask')]),1)
+  self.assertTrue(any('Nova conversa' in m['text'] for m in self.pro.get('/api/cases/'+a['id']).json()['messages']));self.assertFalse(any('Nova conversa' in m['text'] for m in b['messages']));self.assertEqual(len(b['messages']),1)
 class GravidadeTests(Base):
  def say(self,t,c=None):
   r=(c or self.pat).post('/api/cases/'+self.p+'/chat',json={'text':t});self.assertEqual(r.status_code,200,r.text);return r.json()
@@ -130,4 +131,35 @@ class DecisaoCadastroTests(IaProTests):
   self.assertEqual(self.pat.post('/api/cases/'+a['id']+'/profile',json={'nome':'Maria Teste','nascimento':'2999-01-01'}).status_code,422)
   b=self.pat.post('/api/cases/'+a['id']+'/profile',json={'nome':'Maria Teste','nascimento':'1970-05-10'}).json();self.assertEqual(b['profile']['nome'],'Maria Teste');self.assertTrue(b['name'].endswith('***.***.***-25'));self.assertTrue(any(f['kind']=='idade' for f in b['facts']))
   c=self.pat.post('/api/patient/identify',json={'cpf':'52998224725'}).json();self.assertTrue(c['returning']);self.assertEqual(c['profile']['nome'],'Maria Teste')
+class IdentChatTests(Base):
+ def start(self):
+  a=self.pat.post('/api/patient/identify',json={'cpf':'529.982.247-25'}).json();self.p=a['id'];return a
+ def say(self,t):
+  r=self.pat.post('/api/cases/'+self.p+'/chat',json={'text':t});self.assertEqual(r.status_code,200,r.text);return r.json()
+ def test_identification_happens_in_chat(self):
+  a=self.start();self.assertIn('como posso chamar você',a['messages'][0]['text']);self.assertEqual(a['ident'],'nome')
+  p=self.say('Me chamo maria da Silva');self.assertTrue(p['profile']['nome'].lower().startswith('maria'));self.assertTrue(p['name'].startswith('Maria'));self.assertIn('Muito prazer, Maria',p['messages'][-1]['text'])
+  p=self.say('25/03/1980');self.assertIsNone(p['ident']);self.assertEqual(p['profile']['nascimento'],'1980-03-25');self.assertTrue(any(f['kind']=='idade' for f in p['facts']));self.assertIn('Maria',p['messages'][-1]['text'])
+ def test_symptom_first_does_not_block_and_nudges(self):
+  self.start();p=self.say('Estou com dor de cabeça');self.assertIsNone(p['profile']);self.assertEqual(p['priority']['label'],'Revisão solicitada');self.assertIn('como posso chamar',p['messages'][-1]['text'])
+ def test_emergency_not_held_by_identification(self):
+  self.start();p=self.say('Estou com dor no peito e falta de ar agora');self.assertTrue(p['alert']);self.assertNotIn('como posso chamar',p['messages'][-1]['text'])
+ def test_name_used_in_replies_and_age_parsing(self):
+  self.start();self.say('Meu nome é João Pereira');self.say('3 de março de 1990');p=self.say('Estou com corrimento vaginal')
+  self.assertTrue(any('João' in m['text'] for m in p['messages'] if m['role']=='assistant' and m['text'] not in ('Muito prazer')))
+  self.assertEqual(p['profile']['nascimento'],'1990-03-03')
+ def test_returning_patient_greeted_by_name(self):
+  self.start();self.say('Sou Ana Costa');self.say('01/02/1975');self.pat.post('/api/cases/'+self.p+'/action',json={'action':'finish_patient','text':''})
+  b=self.pat.post('/api/patient/identify',json={'cpf':'52998224725'}).json();self.assertIn('Ana',b['messages'][0]['text']);self.assertIsNone(b.get('ident'))
 if __name__=='__main__':unittest.main()
+
+class AgendamentoChatTests(IdentChatTests):
+ def test_booking_in_chat(self):
+  self.start();self.say('Maria Souza');self.say('25/03/1980')
+  p=self.say('Olá, quero agendar uma consulta de rotina');self.assertIn('Anotei: rotina',p['messages'][-1]['text']);self.assertEqual(p['booking'],'')
+  p=self.say('Teleconsulta, de manhã');self.assertIn('registrado',p['messages'][-1]['text']);self.assertIn('rotina',p['booking']);self.assertEqual(p['tele']['status'],'solicitada')
+ def test_booking_asks_reason_and_can_cancel(self):
+  self.start();self.say('Maria Souza');self.say('25/03/1980');p=self.say('Quero marcar uma consulta');self.assertIn('motivo',p['messages'][-1]['text'])
+  p=self.say('deixa pra lá');self.assertIn('não vou registrar',p['messages'][-1]['text']);self.assertEqual(p['booking'],'')
+ def test_alert_overrides_booking(self):
+  self.start();self.say('Quero agendar uma consulta');p=self.say('Estou com dor no peito agora');self.assertTrue(p['alert']);self.assertNotIn('registrado',p['messages'][-1]['text'])
