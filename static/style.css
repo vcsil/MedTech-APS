@@ -29,3 +29,5 @@ h1,h2{text-wrap:balance}
 .alertStrip:hover{filter:brightness(1.08)}
 @media(max-width:560px){.modal{top:0;left:0;transform:none;width:100vw;max-height:100dvh;height:100dvh;border-radius:0}.modal .actions button{flex:1 1 40%}}
 @media(prefers-reduced-motion:no-preference){.modal{animation:rise .18s ease-out}@keyframes rise{from{opacity:0;transform:translate(-50%,8px)}}@media(max-width:560px){.modal{animation:none}}}
+body.noNav nav{display:none}body.noNav main{padding-bottom:24px}
+#genCpf{display:block;margin-top:4px;color:var(--muted);text-decoration:underline}
