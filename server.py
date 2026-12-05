@@ -53,6 +53,8 @@ class Action(BaseModel):
     text:str=Field(default='',max_length=1500)
     systolic:int|None=None
     diastolic:int|None=None
+class Identify(BaseModel):
+    cpf:str=Field(max_length=20)
 class Login(BaseModel):
     code:str=Field(max_length=100)
 class NewCase(BaseModel):
@@ -245,7 +247,18 @@ def clinical_summary(p):
     age=next((re.search(r'\d+',f['value']) for f in facts if f['kind']=='idade' and f['status']=='relatado'),None)
     out=bool(age and int(age[0])<18) or any(f['kind']=='escopo' and f['status']=='relatado' and norm(f['value'])=='sim' for f in facts)
     return {'active':True,'name':MODULE['name'],'status':'fora do escopo; revisão humana' if out else 'suspenso por alerta' if p['alert'] else 'coleta contextual; elegibilidade clínica não confirmada','fields':fields,'answered':sum(f['status']=='registrado' for f in fields),'total':len(fields),'sources':MODULE['sources']}
-def public(p):return {**p,'tele':p.get('tele') or {'status':'nenhuma'},'priority':priority(p),'clinical':clinical_summary(p),'referral':referral(p)}
+def cpf_ok(d):
+    if len(d)!=11 or d==d[0]*11:return False
+    for n in (9,10):
+        if (sum(int(d[i])*(n+1-i) for i in range(n))*10%11)%10!=int(d[n]):return False
+    return True
+def cpf_hash(d):return hashlib.sha256(('medtech-demo:'+d).encode()).hexdigest()
+def cpf_mask(d):return '***.***.***-'+d[-2:]
+def episode(old):
+    # Novo atendimento do mesmo paciente: mantém o cadastro (CPF), o consentimento e os fatos já relatados.
+    p=new(old['name']);p.update(cpf_hash=old['cpf_hash'],cpf_mask=old['cpf_mask'],consent=old.get('consent'),facts=old['facts'])
+    event(p,'continuidade','Novo atendimento do mesmo paciente (CPF); fatos anteriores mantidos');save(p);return p
+def public(p):return {**{k:v for k,v in p.items() if k!='cpf_hash'},'tele':p.get('tele') or {'status':'nenhuma'},'priority':priority(p),'clinical':clinical_summary(p),'referral':referral(p)}
 @app.get('/api/clinical/catalog')
 def catalog(request:Request):need_pro(request);return REGISTRY
 @app.get('/api/clinical/modules')
@@ -281,6 +294,22 @@ def home():return FileResponse(ROOT/'static'/'index.html')
 def pro_page():return FileResponse(ROOT/'static'/'profissional.html')
 @app.get('/sala/{room}')
 def room_page(room:str):return FileResponse(ROOT/'static'/'sala.html')
+@app.post('/api/patient/identify')
+def identify(b:Identify):
+    d=re.sub(r'\D','',b.cpf)
+    if not cpf_ok(d):raise HTTPException(422,'CPF inválido. Confira os 11 dígitos.')
+    h=cpf_hash(d);mine=[x for x in all_cases() if x.get('cpf_hash')==h]
+    if mine:
+        p=max(mine,key=lambda x:x['updated'])
+        if p.get('closed'):p=episode(p)
+    else:
+        p=new('Paciente '+cpf_mask(d));p.update(cpf_hash=h,cpf_mask=cpf_mask(d));event(p,'identificacao','Paciente identificado por CPF (guardado somente como hash)');save(p)
+    return {**public(p),'returning':bool(mine)}
+@app.post('/api/cases/{pid}/new-episode')
+def new_episode(pid:str):
+    p=load(pid)
+    if not p.get('closed') or not p.get('cpf_hash'):raise HTTPException(409,'A conversa atual ainda está aberta')
+    return public(episode(p))
 @app.post('/api/pro/login')
 def pro_login(b:Login,request:Request):
     now=time.time();FAILS[:]=[t for t in FAILS if now-t<60]

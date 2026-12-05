@@ -55,4 +55,20 @@ class FinishTests(Base):
  def test_finish_by_pro(self):
   self.login();p=self.act(self.pro,'finish','Atendimento encerrado');self.assertEqual(p['closed']['by'],'profissional');self.assertIn('concluída',p['messages'][-1]['text'])
   self.assertEqual(self.pat.post('/api/cases/'+self.p+'/chat',json={'text':'oi'}).status_code,409)
+class CpfTests(Base):
+ CPF='529.982.247-25'
+ def ident(self,cpf=None,code=200):
+  r=self.pat.post('/api/patient/identify',json={'cpf':cpf or self.CPF});self.assertEqual(r.status_code,code,r.text);return r.json()
+ def test_invalid_cpf(self):
+  for c in ['123','111.111.111-11','529.982.247-24','abc']:self.ident(c,422)
+ def test_same_cpf_same_patient(self):
+  a=self.ident();self.assertFalse(a['returning']);self.assertEqual(a['cpf_mask'],'***.***.***-25');self.assertNotIn('cpf_hash',a);self.assertNotIn('529',str(a))
+  self.pat.post('/api/cases/'+a['id']+'/chat',json={'text':'Tenho 58 anos'})
+  b=self.ident('52998224725');self.assertTrue(b['returning']);self.assertEqual(a['id'],b['id']);self.assertEqual(b['facts'][0]['value'],'58 anos')
+  self.assertNotEqual(self.ident('111.444.777-35')['id'],a['id'])
+ def test_new_episode_after_close_keeps_history(self):
+  a=self.ident();self.pat.post('/api/cases/'+a['id']+'/chat',json={'text':'Tenho 58 anos'})
+  self.assertEqual(self.pat.post('/api/cases/'+a['id']+'/new-episode').status_code,409)
+  self.pat.post('/api/cases/'+a['id']+'/action',json={'action':'finish_patient','text':''})
+  b=self.ident();self.assertNotEqual(a['id'],b['id']);self.assertTrue(b['returning']);self.assertEqual(b['facts'][0]['value'],'58 anos');self.assertIsNone(b['closed'])
 if __name__=='__main__':unittest.main()
