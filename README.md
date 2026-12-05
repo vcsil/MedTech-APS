@@ -1,5 +1,5 @@
 # MedTech APS — v0.4
-Protótipo acadêmico privado, exclusivamente para testes com personagens e relatos inventados. Não é atendimento, triagem clínica validada nem aconselhamento médico. Não insira dados reais. Não publique ou disponibilize na rede: a área profissional não tem autenticação, o banco SQLite é local e não criptografado. Não use Gemini em prática clínica (termos: https://aistudio.google.com/docs/terms).
+Protótipo acadêmico privado, exclusivamente para testes com personagens e relatos inventados. Não é atendimento, triagem clínica validada nem aconselhamento médico. Não insira dados reais. A área profissional (`/profissional`) é protegida apenas por um código de demonstração (variável `MEDTECH_PRO_CODE`), não é autenticação real; o banco SQLite não é criptografado. Hospede somente com dados sintéticos. Não use Gemini em prática clínica (termos: https://aistudio.google.com/docs/terms).
 
 ## Windows: execução rápida
 1. Pare a versão anterior (`Ctrl+C`). Extraia este ZIP em uma pasta nova. Abra PowerShell dentro da pasta `medtech_v04` (onde está server.py).
@@ -38,3 +38,17 @@ A base persistente foi reconciliada com a biblioteca Clinical Engine: SQLite, Fa
 
 ## Testes
 `python -m unittest discover -s tests -v` (usa dependências instaladas). 25 testes passaram na v0.4: 10 da base e 15 adicionais de contexto, inclusive caso do captopril, gênero, mock de LLM com pergunta inadequada, recusa, continuidade, mudança de assunto, retorno de estoque, unidade e catálogo. Teste Chromium opcional: `python tests/browser_check.py` com Playwright e Chromium instalados (variável CHROMIUM_PATH se necessário); foi executado com ponte TestClient porque acesso HTTP local direto foi bloqueado. Quatro telas em sete larguras 320–1024 px, fluxo com intervenção humana e recarga simulada; sem erros JS no cenário. Não comprova funcionamento em celular físico ou rede real. Testes de modelo são simulados. Não constitui validação clínica. Revise o código e as fontes com a equipe antes da entrega; declare o uso de IA no desenvolvimento e os componentes externos.
+
+
+## v0.5 — paciente x profissional, teleconsulta simulada e hospedagem
+- **Rotas separadas:** `/` (paciente: consentimento LGPD, conversa, saúde, encaminhamento e teleconsulta), `/profissional` (fila, regras acionadas, resumo, decisões, plano) e `/sala/<id>` (sala simulada). Endpoints da fila, exemplos, exclusão e biblioteca clínica exigem o código profissional (cookie assinado HttpOnly).
+- **Encaminhamento explicável:** `priority.rules` e `referral` mostram as regras que levaram a teleconsulta ou presencial (alerta → presencial de urgência). É sugestão; a decisão final é do profissional.
+- **Teleconsulta SIMULADA:** estados solicitada → agendada → em andamento → concluída (ou cancelada / encaminhada ao presencial), link fictício e sala sem vídeo real. Cada passo entra no registro de decisões.
+- O teste de navegador opcional `tests/browser_check.py` é da v0.4 (página única) e não foi adaptado.
+
+## Hospedagem (Docker / Render)
+Variáveis de ambiente: `MEDTECH_PRO_CODE` (código do profissional; padrão `demo-aps`, **troque**), `MEDTECH_API_KEY` (chave Gemini, opcional; sem ela roda em modo local), `MEDTECH_SECRET` (opcional), `MEDTECH_DECISION` (`0` desativa), `MEDTECH_DB` (caminho do SQLite; no Docker `/data/demo.sqlite3`).
+```
+docker build -t medtech-aps . && docker run -p 8000:8000 -e MEDTECH_PRO_CODE=meucodigo -e MEDTECH_API_KEY=... medtech-aps
+```
+No Render: novo Blueprint a partir deste repositório (`render.yaml`), preencha `MEDTECH_PRO_CODE` e `MEDTECH_API_KEY` no painel. No plano gratuito o SQLite reinicia a cada deploy (aceitável: dados sintéticos).

@@ -382,10 +382,10 @@ async def chat(pid:str,body:Message):
             q=load(pid)
             if q.get('busy'):q['busy']=False;save(q)
         except HTTPException:pass
-@app.post('/api/cases/{pid}/action')
 PATIENT_ACTIONS={'pause','resume','booking','measure','consent','tele_request'}
 TELE_FROM={'tele_schedule':('solicitada','nenhuma','cancelada','presencial'),'tele_start':('agendada',),'tele_end':('em_andamento',),'tele_cancel':('solicitada','agendada'),'tele_request':('nenhuma','cancelada','presencial')}
 TELE_TO={'tele_request':'solicitada','tele_schedule':'agendada','tele_start':'em_andamento','tele_end':'concluida','tele_cancel':'cancelada','refer_inperson':'presencial'}
+@app.post('/api/cases/{pid}/action')
 def action(pid:str,b:Action,request:Request):
     a=b.action
     if a not in PATIENT_ACTIONS:need_pro(request)

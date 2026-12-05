@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 class DemoTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory(); self.old=s.DB;s.DB=Path(self.tmp.name)/'test.sqlite3';self.c=TestClient(s.app);self.key=patch.object(s,'key',return_value='');self.key.start()
-  self.p=self.c.post('/api/cases',json={}).json()['id']
+  self.p=self.c.post('/api/cases',json={}).json()['id'];self.c.post('/api/pro/login',json={'code':s.PRO_CODE})
  def tearDown(self):self.key.stop();s.DB=self.old;self.tmp.cleanup()
  def chat(self,text):
   r=self.c.post('/api/cases/'+self.p+'/chat',json={'text':text});self.assertEqual(r.status_code,200,r.text);return r.json()
