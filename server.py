@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 from clinical_engine import MODULE, REGISTRY
 from dialogue import active_topic, choose, question_kind
+import triage
 ROOT=Path(__file__).parent
 logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(message)s')
 log=logging.getLogger('medtech')
@@ -70,7 +71,11 @@ def db():
         yield c
         c.commit()
     finally:c.close()
+def track(p):
+    pr=priority(p);h=p.setdefault('history',[])
+    if not h or h[-1]['label']!=pr['label']:h.append({'level':pr['level'],'label':pr['label'],'reason':pr['reason'][:180],'at':stamp()})
 def save(p):
+    track(p)
     with db() as c: c.execute('INSERT OR REPLACE INTO cases VALUES (?,?)',(p['id'],json.dumps(p,ensure_ascii=False)))
 def load(pid):
     with db() as c: row=c.execute('SELECT data FROM cases WHERE id=?',(pid,)).fetchone()
@@ -94,9 +99,9 @@ PAST=r'\b(?:ha anos|ano passado|no passado|antigamente|quando era crianca)\b'
 OFF=r'\b(?:quem (?:invadiu|descobriu|inventou)|capital d[eo]|resultado do jogo|placar|segunda guerra)\b'
 PEND=r'\b(?:remedio|medicamento|comprimido|losartana).{0,60}(?:acabando|acabou|faltando|vai acabar)|(?:acabando|acabou|faltando).{0,45}(?:remedio|medicamento|comprimido)\b'
 
-def alert_terms(text):
+def terms(text,pats):
     s=norm(text); found=[]
-    for name, pat in ALERT_PATTERNS.items():
+    for name, pat in pats.items():
         for m in re.finditer(pat,s):
             clause=re.split(r'[.;!?]|\bmas\b|\bporem\b',s[:m.start()])[-1]
             if re.search(NEG,clause[-80:]) or re.search(THIRD,clause[-80:]) or re.search(PAST,s): continue
@@ -104,6 +109,7 @@ def alert_terms(text):
             if re.search(r'\b(?:o que e|o que significa|se eu tiver|e se|caso eu tenha)\b',clause[-80:]):continue
             found.append(name)
     return list(dict.fromkeys(found))
+def alert_terms(text):return terms(text,{**ALERT_PATTERNS,**triage.EXTRA_ALERTS})
 
 def local_extract(text,p):
     s=norm(text); facts=[]; third=bool(re.search(THIRD,s)); question='?' in text
@@ -212,6 +218,8 @@ def _priority(p):
         stocks=[x['value'] for x in facts if x['kind']=='estoque']; meds=[x['value'] for x in facts if x['kind']=='medicamento']
         if stocks:needs.insert(0,'Estoque relatado'+(' de '+meds[-1] if meds else '')+': '+stocks[-1])
     if p['booking'] or (p.get('tele') or {}).get('status')=='solicitada':needs.append('Solicitação de atendimento')
+    sig=[x for x in p.get('signals',[]) if x!='cefaleia']
+    if triage.elevated(p.get('signals',[])):return {'level':2,'label':'Atenção elevada','reason':'Sinais de intensidade ou progressão relatados: '+', '.join(sig)+'. Revisão prioritária. Não é classificação de gravidade.','elevated':True}
     if needs:return {'level':2,'label':'Revisão solicitada','reason':'; '.join(needs[:3])+'. Não é classificação de gravidade.'}
     if facts:return {'level':1,'label':'Acompanhamento','reason':'Informações registradas para revisão de rotina. Risco não avaliado.'}
     return {'level':0,'label':'Nova conversa','reason':'Coleta inicial; risco não avaliado.'}
@@ -224,7 +232,32 @@ def priority(p):
         if p['booking']:rules.append('Solicitação de atendimento: '+p['booking'])
         if (p.get('tele') or {}).get('status')=='solicitada':rules.append('Paciente solicitou teleconsulta')
         if not rules and facts:rules=['Informações registradas, sem termo de alerta nem pendência de cuidado']
-    r['rules']=rules;return r
+    rules+=['Sinal relatado: '+x for x in p.get('signals',[]) if x!='cefaleia']
+    r['rules']=rules;r.setdefault('elevated',False);return r
+def signal_set(p):
+    s=set(p.get('signals',[]))|set(p.get('alert_reasons',[]))
+    for f in p['facts']:
+        v=norm(f['value']);ok=f['subject']=='paciente' and f['status']=='relatado'
+        if ok and f['kind']=='sintoma':
+            if 'cabeca' in v:s.add('cefaleia')
+            if 'corrimento' in v:s.add('corrimento')
+            if 'peito' in v:s.add('dor torácica')
+            if 'falta de ar' in v:s.add('dificuldade respiratória')
+        if ok and f['kind']=='condicao' and re.search(r'hipertens|pressao alta',v):s.add('hipertensão relatada')
+        if ok and f['kind']=='medida':
+            m=re.match(r'(\d+)/(\d+)',f['value'])
+            if m and (int(m[1])>=140 or int(m[2])>=90):s.add('pressão elevada medida')
+    return s
+def orientation_key(p):
+    pr=priority(p)
+    return 'urgent' if p['alert'] else 'elevated' if pr.get('elevated') else 'review' if pr['level']==2 else 'routine' if pr['level']==1 else None
+def orientation(p):return triage.orientation(orientation_key(p),p.get('alert_reasons',[]))
+RANK={'urgent':3,'elevated':2}
+def orient_notify(p):
+    k=orientation_key(p)
+    if k in RANK and RANK[k]>p.get('oriented',0):
+        o=orientation(p);p['oriented']=RANK[k]
+        message(p,'alert' if k=='urgent' else 'assistant','**'+o['title']+'**\n'+'\n'.join('• '+i for i in o['items']))
 def referral(p):
     # Sugestão por regras explícitas; a decisão final é sempre do profissional. Não é diagnóstico.
     pr=priority(p);cl=clinical_summary(p);rules=pr['rules']
@@ -258,7 +291,11 @@ def episode(old):
     # Novo atendimento do mesmo paciente: mantém o cadastro (CPF), o consentimento e os fatos já relatados.
     p=new(old['name']);p.update(cpf_hash=old['cpf_hash'],cpf_mask=old['cpf_mask'],consent=old.get('consent'),facts=old['facts'])
     event(p,'continuidade','Novo atendimento do mesmo paciente (CPF); fatos anteriores mantidos');save(p);return p
-def public(p):return {**{k:v for k,v in p.items() if k!='cpf_hash'},'tele':p.get('tele') or {'status':'nenhuma'},'priority':priority(p),'clinical':clinical_summary(p),'referral':referral(p)}
+def public(p,pro=False):
+    d=_public(p)
+    if pro:d['hypotheses']=triage.hypotheses(signal_set(p))
+    return d
+def _public(p):return {**{k:v for k,v in p.items() if k!='cpf_hash'},'orientation':orientation(p),'tele':p.get('tele') or {'status':'nenhuma'},'priority':priority(p),'clinical':clinical_summary(p),'referral':referral(p)}
 @app.get('/api/clinical/catalog')
 def catalog(request:Request):need_pro(request);return REGISTRY
 @app.get('/api/clinical/modules')
@@ -268,13 +305,12 @@ def module_has(request:Request):need_pro(request);return MODULE
 def last_question(p):
     return next((m['text'] for m in reversed(p['messages']) if m['role']=='assistant' and '?' in m['text'] and 'Meu foco' not in m['text']),'Como posso ajudar com sua saúde?')
 def safety_update(p,text,facts):
-    reasons=alert_terms(text)
-    # Explicit whitelist: a generic symptom can NEVER activate emergency by itself.
-    # Use original message context, not a model-extracted fragment that may omit negation.
-    reasons=list(dict.fromkeys(reasons))
+    reasons=list(dict.fromkeys(alert_terms(text)))
+    p['signals']=list(dict.fromkeys(p.get('signals',[])+terms(text,triage.SIGNALS)))
+    # Termos explícitos (original da mensagem, com negação/terceiros tratados) ativam alerta; sintoma genérico nunca ativa sozinho.
     if reasons:
-        fresh=not p['alert'];p['alert']=True;p['alert_reasons']=list(dict.fromkeys(p['alert_reasons']+reasons));event(p,'alerta','Termo de segurança detectado')
-        if fresh:message(p,'alert','**Atenção:** em uma situação real com esse relato, procure avaliação de urgência agora. Não aguarde uma resposta pelo chat. Podemos registrar informações adicionais sem atrasar o atendimento.')
+        p['alert']=True;p['alert_reasons']=list(dict.fromkeys(p['alert_reasons']+reasons));event(p,'alerta','Termo de segurança detectado: '+', '.join(reasons))
+    orient_notify(p)
     return reasons
 
 @app.middleware('http')
@@ -333,7 +369,7 @@ def room(room:str,request:Request):
 def status():return {'configured':bool(key()),'model':MODEL,'decision_enabled':bool(key() and DECISION),'version':'0.4','catalog_count':REGISTRY.get('count',0)}
 @app.get('/api/cases')
 def cases(request:Request):
-    need_pro(request);return [public(p) for p in sorted(all_cases(),key=lambda p:(priority(p)['level'],p['updated']),reverse=True)]
+    need_pro(request);return [public(p,True) for p in sorted(all_cases(),key=lambda p:(priority(p)['level'],p['updated']),reverse=True)]
 @app.post('/api/cases')
 def create(body:NewCase,request:Request):
     if body.seed!='none':need_pro(request)
@@ -342,21 +378,21 @@ def create(body:NewCase,request:Request):
         message(p,'user',seed);result=local_extract(seed,p);p['focus']=active_topic(p,seed,result.facts);changes=merge(p,result.facts);safety_update(p,seed,result.facts);reply,suggestions,pending=choose(p,seed,result,changes);p['pending_question']=pending;p['suggestions']=suggestions;message(p,'assistant',reply);event(p,'exemplo','Cenário sintético pré-carregado por regras locais')
     save(p);return public(p)
 @app.get('/api/cases/{pid}')
-def get(pid:str):return public(load(pid))
+def get(pid:str,request:Request):return public(load(pid),is_pro(request))
 @app.delete('/api/cases')
 def reset(request:Request):
     need_pro(request)
     with db() as c:c.execute('DELETE FROM cases')
     return {'ok':True}
 @app.post('/api/cases/{pid}/chat')
-async def chat(pid:str,body:Message):
-    p=load(pid);text=body.text.strip()
+async def chat(pid:str,body:Message,request:Request):
+    pro=is_pro(request);p=load(pid);text=body.text.strip()
     if not text:raise HTTPException(422,'Mensagem vazia')
     if p.get('closed'):raise HTTPException(409,'Conversa concluída')
     if p['paused']:raise HTTPException(409,'Conversa pausada')
     if p.get('busy'):raise HTTPException(409,'Aguarde o processamento')
     message(p,'user',text);safety_update(p,text,[]);save(p)
-    if p['owner']=='human':return public(p)
+    if p['owner']=='human':return public(p,pro)
     p['busy']=True;save(p)
     result=local_extract(text,p);mode='local';d={'status':'off'};errors=[]
     try:
@@ -371,7 +407,7 @@ async def chat(pid:str,body:Message):
         # A takeover or pause during processing takes precedence; discard late model response.
         latest=load(pid)
         if latest['owner']!='assistant' or latest['paused'] or latest.get('generation',0)!=p.get('generation',0):
-            latest['busy']=False;save(latest);return public(latest)
+            latest['busy']=False;save(latest);return public(latest,pro)
         p=latest;p['mode']=mode;p['decision']=d;p['intent']=result.intent
         if d.get('status')=='ok' and d['confidence']>=.80 and d['intent']!='incerto':p['intent']=d['intent']
         external=bool(re.search(OFF,norm(text))) or result.intent=='fora_escopo'
@@ -406,7 +442,7 @@ async def chat(pid:str,body:Message):
         p['pending_question']=pending
         message(p,'assistant',reply)
         p['suggestions']=suggestions[:3] if not p['alert'] else []
-        event(p,'processamento',mode+(' · '+', '.join(errors) if errors else ''));p['busy']=False;save(p);return public(p)
+        event(p,'processamento',mode+(' · '+', '.join(errors) if errors else ''));p['busy']=False;orient_notify(p);save(p);return public(p,pro)
     finally:
         try:
             q=load(pid)
@@ -460,4 +496,4 @@ def action(pid:str,b:Action,request:Request):
         elif a=='tele_end':tele['ended_at']=stamp();tele['notes']=t
         elif a=='refer_inperson':tele['notes']=t
         p['tele']=tele;detail='Teleconsulta SIMULADA: '+tele['status']+(' · '+t if t else '')
-    event(p,a,detail);save(p);return public(p)
+    event(p,a,detail);save(p);return public(p,is_pro(request))

@@ -71,4 +71,23 @@ class CpfTests(Base):
   self.assertEqual(self.pat.post('/api/cases/'+a['id']+'/new-episode').status_code,409)
   self.pat.post('/api/cases/'+a['id']+'/action',json={'action':'finish_patient','text':''})
   b=self.ident();self.assertNotEqual(a['id'],b['id']);self.assertTrue(b['returning']);self.assertEqual(b['facts'][0]['value'],'58 anos');self.assertIsNone(b['closed'])
+class GravidadeTests(Base):
+ def say(self,t,c=None):
+  r=(c or self.pat).post('/api/cases/'+self.p+'/chat',json={'text':t});self.assertEqual(r.status_code,200,r.text);return r.json()
+ def test_headache_escalation_and_orientation(self):
+  self.login()
+  p=self.say('Olá, to com uma dor de cabeça');self.assertEqual(p['priority']['label'],'Revisão solicitada');self.assertEqual(p['orientation']['key'],'review')
+  p=self.say('a dor é muito forte');self.assertEqual(p['priority']['label'],'Atenção elevada');self.assertTrue(p['priority']['elevated']);self.assertEqual(p['orientation']['key'],'elevated')
+  self.assertTrue(any('Atenção elevada' in m['text'] for m in p['messages'] if m['role']=='assistant'))
+  p=self.say('agora, é a pior dor da minha vida');self.assertTrue(p['alert']);self.assertEqual(p['priority']['level'],3);self.assertEqual(p['orientation']['key'],'urgent');self.assertIn('SAMU',p['messages'][-2]['text']+p['messages'][-1]['text']+str(p['orientation']))
+  p=self.say('acho que é uma hemorragia cranioencefalica');self.assertIn('suspeita de hemorragia ou AVC relatada',p['alert_reasons'])
+  self.assertEqual([x['label'] for x in p['history']],['Nova conversa','Revisão solicitada','Atenção elevada','Alerta ativo'])
+  full=self.pro.get('/api/cases/'+self.p).json();self.assertEqual(full['hypotheses'][0]['label'],'Hemorragia subaracnóidea / AVC hemorrágico');self.assertEqual(full['hypotheses'][0]['tag'],'a excluir primeiro')
+ def test_patient_never_gets_hypotheses(self):
+  p=self.say('Estou com dor de cabeça forte');self.assertNotIn('hypotheses',p);self.assertNotIn('hypotheses',self.pat.get('/api/cases/'+self.p).json())
+ def test_negation_does_not_raise(self):
+  p=self.say('Estou com dor de cabeça, a dor não é forte e não tenho febre');self.assertFalse(p['priority'].get('elevated'));self.assertNotIn('dor intensa',p['signals']);self.assertNotIn('febre',p['signals'])
+ def test_corrimento_differential_and_self_harm(self):
+  self.login();self.say('Estou com corrimento vaginal e coceira');h=self.pro.get('/api/cases/'+self.p).json()['hypotheses'];self.assertTrue(any('Candidíase' in x['label'] for x in h))
+  p=self.say('às vezes penso em me matar');self.assertTrue(p['alert']);self.assertIn('CVV',str(p['orientation']))
 if __name__=='__main__':unittest.main()
