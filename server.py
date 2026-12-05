@@ -268,7 +268,7 @@ def referral(p):
     return None
 def clinical_summary(p):
     facts=p.get('facts',[])
-    has=any(f['kind']=='condicao' and f['status']=='relatado' and re.search(r'hipertens|pressao alta',norm(f['value'])) for f in facts)
+    has=any(f['kind']=='condicao' and f['status']=='relatado' and f.get('subject')!='terceiro' and re.search(r'hipertens|pressao alta',norm(f['value'])) for f in facts)
     if not has:return {'active':False,'fields':[],'status':'inativo','answered':0,'total':0}
     fields=[]
     for f in MODULE['fields']:
