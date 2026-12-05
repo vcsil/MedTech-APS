@@ -55,3 +55,14 @@ Variáveis de ambiente: `MEDTECH_PRO_CODE` (código do profissional; padrão `de
 docker build -t medtech-aps . && docker run -p 8000:8000 -e MEDTECH_PRO_CODE=meucodigo -e MEDTECH_API_KEY=... medtech-aps
 ```
 No Render: novo Blueprint a partir deste repositório (`render.yaml`), preencha `MEDTECH_PRO_CODE` e `MEDTECH_API_KEY` no painel. No plano gratuito o SQLite reinicia a cada deploy (aceitável: dados sintéticos).
+
+## Evidência e limites (referências lidas em 05/12/2026)
+
+Contexto da literatura, não evidência de eficácia desta demonstração. Nenhum resultado abaixo foi obtido com o MedTech APS, que usa apenas dados sintéticos.
+
+- Yang et al., *Blood Pressure* 2026;35(1):2715847 (ensaio randomizado, 200 idosos hipertensos, China): gestão assistida por IA com perfil de risco "reviewed and confirmed by the management team" e escalonamento a médicos; controle pressórico 88,66% vs 64,89%. Centro único, sem cegamento.
+- Yang et al., *Sci Rep* 2026;16:40579 (pré-pós, 515 hipertensos na APS): sistema que "digitizes the 2018 Chinese Hypertension Prevention and Treatment Guidelines using a knowledge graph and rule engine". Os autores afirmam que os achados "cannot establish causality and should be presented as preliminary associations".
+- Torres, Wermelinger, Ferreira, *Saúde em Debate* 2025;49(145):e10070: revisão de escopo; a IA deve complementar, e não substituir, o cuidado humano, com explicabilidade e proteção de dados.
+- Yi, Baik, Baek, *J Nurs Scholarsh* 2025;57:105-118; El Arab e Al Moosa, *Intensive Crit Care Nurs* 2025;89:104058; Almulihi et al., *Med Arch* 2024;78(3):198-206; Waligora, Sherwin, Soucy, *J Emerg Med* 2025;78:351-370: revisões de triagem com IA em pronto-socorro, em sua maioria de estudos retrospectivos; não são APS e não validam este sistema.
+
+Limites: nossa priorização vem de regras, não de modelo generativo; a IA apoia resumo e hipóteses; a decisão é do profissional. Não alegamos impacto clínico, acurácia nem validação.
