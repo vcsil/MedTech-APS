@@ -702,16 +702,16 @@ async def care_suggest(pid:str,request:Request,ai:int=0):
 def care_save(pid:str,b:CareIn,request:Request):
     need_pro(request);p=load(pid);old=care_get(p);d=clean_care(b.model_dump())
     if b.release and not d['orientacoes']:raise HTTPException(422,'Inclua ao menos uma orientação antes de liberar')
-    c={**d,'source':old.get('source','equipe'),'status':'liberado' if b.release else 'rascunho','at':stamp(),'reeval':old.get('reeval')}
+    c={**d,'source':old.get('source','equipe'),'status':'liberado' if (b.release or old.get('status')=='liberado') else 'rascunho','at':stamp(),'reeval':old.get('reeval')}
     c['revisado_por']='profissional'
     if b.release:c['released_at']=old.get('released_at') if old.get('status')=='liberado' else stamp()
-    p['care']=c;event(p,'plano_acompanhamento','Plano '+('liberado ao paciente' if b.release else 'salvo como rascunho')+' pelo profissional (origem da sugestão: '+c['source']+')')
-    if b.release:message(p,'record','Plano de acompanhamento liberado ao paciente (simulação).')
+    p['care']=c;event(p,'plano_acompanhamento','Plano '+('liberado ao paciente' if b.release and old.get('status')!='liberado' else 'atualizado (já liberado ao paciente)' if old.get('status')=='liberado' else 'salvo como rascunho')+' pelo profissional (origem da sugestão: '+c['source']+')')
+    if b.release and old.get('status')!='liberado':message(p,'record','Plano de acompanhamento liberado ao paciente (simulação).')
     save(p);return public(p,True)
 @app.post('/api/cases/{pid}/care/reeval')
 def care_reeval(pid:str,b:Reeval):
     p=load(pid);c=care_get(p)
-    if c.get('status')!='liberado':raise HTTPException(409,'Nenhum plano liberado')
+    if c.get('status')!='liberado':raise HTTPException(409,'Não há plano liberado neste atendimento. Atualize a página ou fale com a equipe.')
     if (c.get('reeval') or {}).get('status')=='solicitada':raise HTTPException(409,'Já existe um pedido de reavaliação aguardando a equipe')
     m=re.sub(r'\s+',' ',b.motivo).strip()
     c['reeval']={'status':'solicitada','motivo':m,'at':stamp()};p['care']=c;p['booking']='Reavaliação: '+m
