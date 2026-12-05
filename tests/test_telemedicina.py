@@ -1,6 +1,6 @@
 import sys, tempfile, unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import patch, AsyncMock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import server as s
 from fastapi.testclient import TestClient
@@ -90,4 +90,44 @@ class GravidadeTests(Base):
  def test_corrimento_differential_and_self_harm(self):
   self.login();self.say('Estou com corrimento vaginal e coceira');h=self.pro.get('/api/cases/'+self.p).json()['hypotheses'];self.assertTrue(any('Candidíase' in x['label'] for x in h))
   p=self.say('às vezes penso em me matar');self.assertTrue(p['alert']);self.assertIn('CVV',str(p['orientation']))
+class IaProTests(Base):
+ DIFF='{"differentials":[{"label":"Hemorragia subaracnoidea","probability":"moderada","pct_range":"30-50%","evidence":["pior dor da vida"],"against":["sem rigidez de nuca"],"uncertainty":"sem exame","next_steps":["TC de cranio"]},{"label":"Enxaqueca","probability":"baixa","pct_range":"10-20%","evidence":[],"against":[],"uncertainty":"","next_steps":[]},{"label":"Meningite","probability":"baixa","pct_range":"5-10%","evidence":[],"against":[],"uncertainty":"","next_steps":[]}],"overall_uncertainty":"alta","missing_info":["febre?"]}'
+ def setUp(self):
+  super().setUp();self.login();self.pat.post('/api/cases/'+self.p+'/chat',json={'text':'Estou com dor de cabeça e a dor é muito forte'})
+ def test_pro_only_and_hidden_from_patient(self):
+  self.assertEqual(self.pat.post('/api/cases/'+self.p+'/differentials').status_code,401)
+  self.assertEqual(self.pat.post('/api/cases/'+self.p+'/ask',json={'question':'oi'}).status_code,401)
+  self.pro.post('/api/cases/'+self.p+'/ask',json={'question':'resuma'})
+  self.assertIn('IA não configurada',self.pro.get('/api/cases/'+self.p).json()['pro_chat'][-1]['text'])
+  pub=self.pat.get('/api/cases/'+self.p).json();self.assertNotIn('pro_chat',pub);self.assertNotIn('ai_diff',pub)
+ def test_diffs_from_model_and_rule_fallback(self):
+  with patch.object(s,'key',return_value='k'),patch.object(s,'ask_model',AsyncMock(return_value=self.DIFF)):
+   d=self.pro.post('/api/cases/'+self.p+'/differentials').json()['ai_diff'];self.assertEqual(len(d['differentials']),3);self.assertEqual(d['differentials'][0]['pct_range'],'30-50%');self.assertTrue(d['source'].startswith('IA'))
+  with patch.object(s,'key',return_value='k'),patch.object(s,'ask_model',AsyncMock(side_effect=ValueError('x'))):
+   d=self.pro.post('/api/cases/'+self.p+'/differentials').json()['ai_diff'];self.assertEqual(d['source'],'regras explícitas');self.assertTrue(d['differentials'])
+ def test_ask_with_model_and_failure(self):
+  with patch.object(s,'key',return_value='k'),patch.object(s,'ask_model',AsyncMock(return_value='Resposta da IA')):
+   r=self.pro.post('/api/cases/'+self.p+'/ask',json={'question':'o que descartar?'}).json();self.assertEqual([m['text'] for m in r['pro_chat']],['o que descartar?','Resposta da IA'])
+  with patch.object(s,'key',return_value='k'),patch.object(s,'ask_model',AsyncMock(side_effect=ValueError('segredo'))):
+   r=self.pro.post('/api/cases/'+self.p+'/ask',json={'question':'x'});self.assertEqual(r.status_code,502);self.assertNotIn('segredo',r.text)
+class DecisaoCadastroTests(IaProTests):
+ DEC={'probs':{'Hemorragia subaracnoidea':.55,'Enxaqueca':.25,'Meningite':.1},'outra':.1,'confidence':.8,'urgency':{'label':'Urgente','prob':.7,'confidence':.9}}
+ def test_decision_api_probabilities(self):
+  with patch.object(s,'key',return_value='k'),patch.object(s,'ask_model',AsyncMock(return_value=self.DIFF)),patch.object(s,'decision_diffs',AsyncMock(return_value=self.DEC)):
+   d=self.pro.post('/api/cases/'+self.p+'/differentials').json()['ai_diff']
+  self.assertEqual(d['differentials'][0]['pct_range'],'55%');self.assertEqual(d['differentials'][0]['probability'],'alta');self.assertEqual(d['decision']['urgency'],'Urgente');self.assertIn('Decision API',d['source'])
+ def test_decision_failure_keeps_llm(self):
+  with patch.object(s,'key',return_value='k'),patch.object(s,'ask_model',AsyncMock(return_value=self.DIFF)),patch.object(s,'decision_diffs',AsyncMock(side_effect=ValueError('x'))):
+   d=self.pro.post('/api/cases/'+self.p+'/differentials').json()['ai_diff']
+  self.assertEqual(d['decision']['status'],'erro');self.assertEqual(d['differentials'][0]['pct_range'],'30-50%')
+ def test_questions_rules_and_hidden(self):
+  r=self.pro.post('/api/cases/'+self.p+'/questions').json()['ai_questions'];self.assertTrue(any('começou' in q for q in r['items']))
+  self.assertNotIn('ai_questions',self.pat.get('/api/cases/'+self.p).json());self.assertEqual(self.pat.post('/api/cases/'+self.p+'/questions').status_code,401)
+ def test_pro_sends_question_to_patient(self):
+  self.pro.post('/api/cases/'+self.p+'/action',json={'action':'take','text':''});p=self.pro.post('/api/cases/'+self.p+'/action',json={'action':'human','text':'Quando começou?'}).json();self.assertEqual(p['messages'][-1]['role'],'human')
+ def test_profile_registration(self):
+  a=self.pat.post('/api/patient/identify',json={'cpf':'529.982.247-25'}).json();self.assertIsNone(a['profile'])
+  self.assertEqual(self.pat.post('/api/cases/'+a['id']+'/profile',json={'nome':'Maria Teste','nascimento':'2999-01-01'}).status_code,422)
+  b=self.pat.post('/api/cases/'+a['id']+'/profile',json={'nome':'Maria Teste','nascimento':'1970-05-10'}).json();self.assertEqual(b['profile']['nome'],'Maria Teste');self.assertTrue(b['name'].endswith('***.***.***-25'));self.assertTrue(any(f['kind']=='idade' for f in b['facts']))
+  c=self.pat.post('/api/patient/identify',json={'cpf':'52998224725'}).json();self.assertTrue(c['returning']);self.assertEqual(c['profile']['nome'],'Maria Teste')
 if __name__=='__main__':unittest.main()
