@@ -2,11 +2,12 @@
 let p=null,view='identify',pending=false,configuration={};
 window.onGo=id=>{view=id;render()};
 function showIdentify(){p=null;document.body.classList.add('noNav');go('identify');$('cpf').focus()}
-async function loadCase(){const id=localStorage.getItem('medtech_case');p=null;if(id){try{p=await api('/cases/'+id);if(!p.cpf_mask)p=null}catch{p=null}}if(!p)return showIdentify();document.body.classList.remove('noNav');go('home')}
+function afterIdentify(){if(!p.profile){document.body.classList.add('noNav');go('register');$('nome').focus()}else{document.body.classList.remove('noNav');go('home')}}
+async function loadCase(){const id=localStorage.getItem('medtech_case');p=null;if(id){try{p=await api('/cases/'+id);if(!p.cpf_mask)p=null}catch{p=null}}if(!p)return showIdentify();afterIdentify()}
 const fmtCpf=v=>{const d=v.replace(/\D/g,'').slice(0,11);return d.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2')};
 function genCpf(){const d=Array.from({length:9},()=>Math.floor(Math.random()*10));for(const n of [9,10]){const s=d.reduce((a,x,i)=>a+x*(n+1-i),0);d.push((s*10%11)%10)}return d.join('')}
 $('cpf').oninput=e=>{e.target.value=fmtCpf(e.target.value)};$('genCpf').onclick=()=>{$('cpf').value=fmtCpf(genCpf());notify('CPF fictício gerado. Guarde-o para retomar este paciente depois.')};
-$('identifyForm').onsubmit=async e=>{e.preventDefault();try{const r=await api('/patient/identify','POST',{cpf:$('cpf').value});p=r;localStorage.setItem('medtech_case',p.id);$('cpf').value='';document.body.classList.remove('noNav');go('home');notify(r.returning?'Bem-vindo de volta. Seu acompanhamento foi retomado.':'Cadastro criado.')}catch(x){notify(x.message)}};
+$('identifyForm').onsubmit=async e=>{e.preventDefault();try{const r=await api('/patient/identify','POST',{cpf:$('cpf').value});p=r;localStorage.setItem('medtech_case',p.id);$('cpf').value='';afterIdentify();notify(r.returning&&p.profile?'Bem-vindo de volta. Seu acompanhamento foi retomado.':'CPF novo: complete o cadastro.')}catch(x){notify(x.message)}};
 function update(x){p=x;render()}
 function teleHTML(){const t=p.tele||{status:'nenhuma'},r=p.referral;let h=`<div class="fact"><b>Teleconsulta <span class="pill sim">SIMULAÇÃO</span></b><div class="val">${esc(teleLabels[t.status]||t.status)}</div>`;
 if(t.status==='solicitada')h+='<small>Solicitação enviada. Aguardando o profissional de saúde revisar e agendar.</small>';
@@ -17,7 +18,7 @@ if(t.status==='cancelada')h+='<small>Teleconsulta cancelada. Você pode solicita
 h+='</div>';
 if(['nenhuma','cancelada','presencial'].includes(t.status)&&p.consent)h+=`<form id="teleForm" class="panel"><label>Motivo da teleconsulta (opcional)<input id="teleReason" maxlength="140"></label><button>${r&&r.modality==='presencial'?'Solicitar teleconsulta mesmo assim (simulada)':'Solicitar teleconsulta (simulada)'}</button></form>`;
 return h}
-function render(){if(!p)return;$('who').textContent='Paciente '+p.cpf_mask;const pr=p.priority,r=p.referral;
+function render(){if(!p)return;$('who').textContent=(p.profile?p.profile.nome+' · ':'Paciente ')+p.cpf_mask;const pr=p.priority,r=p.referral;
 $('connection').textContent=!configuration.configured?'Modo local · sem LLM':p.mode==='llm'?'IA conectada':p.mode==='fallback'?'API falhou · modo local':'IA configurada';
 $('consentBox').classList.toggle('hidden',!!p.consent);$('chatBox').classList.toggle('hidden',!p.consent);
 $('chatStatus').textContent=p.paused?'Conversa pausada':p.owner==='human'?'Equipe assumiu a simulação':'Conversa aberta';$('alertBanner').classList.toggle('hidden',!p.alert);$('pause').textContent=p.paused?'Retomar':'Pausar';
@@ -38,6 +39,7 @@ $('consentYes').onclick=()=>act('consent');$('consentNo').onclick=()=>notify('Se
 $('form').onsubmit=async e=>{e.preventDefault();const t=$('input').value.trim();if(!p||!t||pending||p.paused)return;const id=p.id,n=p.messages.length;pending=true;$('input').value='';resize();update({...p,messages:[...p.messages,{role:'user',text:t}]});const poll=setInterval(async()=>{try{const l=await api('/cases/'+id);if(pending&&l.messages.length>n)update(l)}catch{}},500);try{update(await api('/cases/'+id+'/chat','POST',{text:t}))}catch(e){notify(e.message);try{update(await api('/cases/'+id))}catch{}}finally{clearInterval(poll);pending=false;render();$('input').focus()}};
 $('input').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('form').requestSubmit()}};
 $('suggest').onchange=render;$('toggleSuggestions').onclick=()=>{$('suggest').checked=!$('suggest').checked;render()};$('finishPatient').onclick=()=>{if(confirm('Concluir esta conversa? Você poderá iniciar uma nova depois.'))act('finish_patient')};$('newFromClosed').onclick=async()=>{try{update(await api('/cases/'+p.id+'/new-episode','POST',{}));localStorage.setItem('medtech_case',p.id);go('chat')}catch(e){notify(e.message)}};$('pause').onclick=()=>act(p.paused?'resume':'pause');
+$('registerForm').onsubmit=async e=>{e.preventDefault();try{update(await api('/cases/'+p.id+'/profile','POST',{nome:$('nome').value,nascimento:$('nasc').value}));afterIdentify();notify('Cadastro concluído.')}catch(x){notify(x.message)}};
 $('new').onclick=()=>{localStorage.removeItem('medtech_case');showIdentify()};
 $('booking').onsubmit=async e=>{e.preventDefault();if(await act('booking',$('reason').value))$('reason').value=''};
 $('measure').onsubmit=async e=>{e.preventDefault();if(await act('measure',$('measureNote').value,{systolic:Number($('sys').value),diastolic:Number($('dia').value)})){e.target.reset();notify('Medida registrada. Nenhuma interpretação clínica realizada.')}};
