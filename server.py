@@ -106,7 +106,7 @@ def event(p,typ,detail=''):
 def message(p,role,text):
     p['messages'].append({'id':uid(),'role':role,'text':text,'at':stamp()});p['updated']=stamp()
 def new(name):
-    p={'id':uid(),'name':name,'facts':[],'changes':[],'messages':[],'events':[],'alert':False,'alert_reasons':[],'owner':'assistant','paused':False,'plan':'','booking':'','readings':[],'intent':'incerto','focus':'geral','pending_question':'','asked':{},'decision':{},'consent':None,'profile':None,'closed':None,'tele':{'status':'nenhuma'},'mode':'configured' if key() else 'local','suggestions':['Quero conversar sobre minha saúde.','Preciso agendar um atendimento.'],'updated':stamp()}
+    p={'id':uid(),'name':name,'facts':[],'changes':[],'messages':[],'events':[],'alert':False,'alert_reasons':[],'owner':'assistant','paused':False,'plan':'','booking':'','readings':[],'intent':'incerto','focus':'geral','pending_question':'','asked':{},'decision':{},'consent':None,'profile':None,'closed':None,'tele':{'status':'nenhuma'},'mode':'configured' if key() else 'local','suggestions':['Quero conversar sobre minha saúde.','Preciso agendar um atendimento.'],'updated':stamp(),'created':stamp()}
     message(p,'assistant','Olá! Sou o assistente MedTech. Como posso ajudar você hoje?');event(p,'sessao','Conversa sintética criada');return p
 
 # Only explicit illustrative terms, not a comprehensive clinical protocol. Never infer absence of risk.
@@ -353,15 +353,56 @@ def with_name(p,reply):
     if not f or not reply or f.lower() in reply.lower():return reply
     if any(f.lower() in m['text'].lower() for m in [m for m in p['messages'] if m['role']=='assistant'][-2:]):return reply
     return f+', '+reply[0].lower()+reply[1:] if reply[0].isupper() and len(reply)>1 and reply[1].islower() else reply
+AG_RE=r'\b(?:agendar|agendamento|marcar|remarcar)\b'
+AG_WHAT=r'\b(?:consulta|atendimento|retorno|exame|horario|teleconsulta|avaliacao|vaga)\b'
+def ag_reason(text):
+    m=re.search(r'\b(?:consulta|atendimento|retorno|exame|avaliacao)s?\s+(?:de|para|do|da|sobre)\s+(.{3,90})',norm(text))
+    return re.sub(r'\s+',' ',m.group(1)).strip(' .!?') if m else ''
+def booking_step(p,text):
+    """Agendamento conversacional: motivo -> preferência -> pedido registrado para a equipe confirmar. Nunca confirma horário sozinho."""
+    if p['alert']:p['agenda']=None;return False
+    s=norm(text);a=p.get('agenda')
+    wants=bool(re.search(AG_RE,s) and (re.search(AG_WHAT,s) or re.search(r'\b(?:quero|gostaria|preciso|posso)\b',s)))
+    if not a and not wants:return False
+    if a and re.search(r'\b(?:cancela|esquece|deixa pra la|nao quero mais|desisti)\b',s):
+        p['agenda']=None;message(p,'assistant',with_name(p,'Tudo bem, não vou registrar o pedido. Se mudar de ideia, é só me dizer.'));event(p,'agendamento','Pedido cancelado pelo paciente');return True
+    f=first_name(p);pre=(f+', ') if f else ''
+    if not a:
+        a=p['agenda']={'step':'motivo','motivo':''};r=ag_reason(text)
+        if r:a['motivo']=r;a['step']='pref'
+    elif a['step']=='motivo':
+        a['motivo']=re.sub(r'\s+',' ',text).strip()[:140];a['step']='pref'
+    elif a['step']=='pref':
+        a['pref']=re.sub(r'\s+',' ',text).strip()[:140];a['step']='fim'
+    if a['step']=='motivo':
+        message(p,'assistant',pre+'posso registrar o pedido de consulta para a equipe confirmar. Qual é o motivo do atendimento?' if pre else 'Posso registrar o pedido de consulta para a equipe confirmar. Qual é o motivo do atendimento?')
+    elif a['step']=='pref':
+        message(p,'assistant','Anotei: '+a['motivo']+'. Você prefere teleconsulta ou atendimento presencial, e qual dia ou período é melhor para você?')
+    else:
+        pref=a['pref'];tele=bool(re.search(r'\b(?:tele\w*|video|online|remot\w*|a distancia)\b',norm(pref)))
+        p['booking']=a['motivo']+' · preferência: '+pref
+        tl=p.get('tele') or {'status':'nenhuma'}
+        if tele and tl['status'] in TELE_FROM['tele_request']:
+            tl.update(status='solicitada',reason=a['motivo'],requested_at=stamp());p['tele']=tl
+        p['agenda']=None;event(p,'agendamento','Pedido registrado pelo chat: '+p['booking'])
+        message(p,'assistant',(pre+'pedido' if pre else 'Pedido')+' registrado: '+a['motivo']+', preferência '+pref+'. A equipe vai confirmar o horário e avisar você. Posso ajudar em mais alguma coisa?')
+    return True
 def episode(old):
-    # Novo atendimento do mesmo paciente: mantém o cadastro (CPF), o consentimento e os fatos já relatados.
-    p=new(old['name']);p['messages'][0]['text']=('Olá, '+first_name(old)+'! Que bom ver você de novo. Como posso ajudar hoje?') if first_name(old) else p['messages'][0]['text'];p.update(cpf_hash=old['cpf_hash'],cpf_mask=old['cpf_mask'],consent=old.get('consent'),facts=old['facts'],profile=old.get('profile'),name=old['name'])
-    event(p,'continuidade','Novo atendimento do mesmo paciente (CPF); fatos anteriores mantidos');save(p);return p
+    # Nova conversa do MESMO paciente: reaproveita o mesmo caso (mesmo modal no painel), mantém cadastro, consentimento e fatos.
+    p=old;p['generation']=p.get('generation',0)+1;p['episodes']=p.get('episodes',1)+1
+    for k in ('ai_diff','ai_questions','agenda'):p.pop(k,None)
+    p.update(closed=None,alert=False,alert_reasons=[],owner='assistant',paused=False,busy=False,booking='',signals=[],pending_question='',asked={},intent='incerto',focus='geral',decision={},suggestions=['Quero conversar sobre minha saúde.','Preciso agendar um atendimento.'])
+    if (p.get('tele') or {}).get('status') in ('concluida','cancelada','presencial'):p['tele']={'status':'nenhuma'}
+    message(p,'record','— Nova conversa do mesmo paciente iniciada (conversa nº %d). O histórico anterior foi mantido. —'%p['episodes'])
+    p['ep_from']=len(p['messages'])
+    message(p,'assistant',('Olá, '+first_name(p)+'! Que bom ver você de novo. Como posso ajudar hoje?') if first_name(p) else 'Olá! Sou o assistente MedTech. Como posso ajudar você hoje?')
+    event(p,'continuidade','Nova conversa do mesmo paciente (CPF); mesmo caso atualizado, fatos anteriores mantidos');save(p);return p
 def public(p,pro=False):
     d=_public(p)
     if pro:d['hypotheses']=triage.hypotheses(signal_set(p))
     else:
         for k in ('pro_chat','ai_diff','ai_questions'):d.pop(k,None)
+        d['messages']=d['messages'][p.get('ep_from',0):]
     return d
 def _public(p):return {**{k:v for k,v in p.items() if k!='cpf_hash'},'orientation':orientation(p),'tele':p.get('tele') or {'status':'nenhuma'},'priority':priority(p),'clinical':clinical_summary(p),'referral':referral(p)}
 @app.get('/api/clinical/catalog')
@@ -543,6 +584,7 @@ async def chat(pid:str,body:Message,request:Request):
     message(p,'user',text);safety_update(p,text,[]);save(p)
     if p['owner']=='human':return public(p,pro)
     if ident_step(p,text):save(p);return public(p,pro)
+    if booking_step(p,text):p['suggestions']=[];save(p);return public(p,pro)
     p['busy']=True;save(p)
     result=local_extract(text,p);mode='local';d={'status':'off'};errors=[]
     try:

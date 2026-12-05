@@ -70,7 +70,8 @@ class CpfTests(Base):
   a=self.ident();self.pat.post('/api/cases/'+a['id']+'/chat',json={'text':'Tenho 58 anos'})
   self.assertEqual(self.pat.post('/api/cases/'+a['id']+'/new-episode').status_code,409)
   self.pat.post('/api/cases/'+a['id']+'/action',json={'action':'finish_patient','text':''})
-  b=self.ident();self.assertNotEqual(a['id'],b['id']);self.assertTrue(b['returning']);self.assertEqual(b['facts'][0]['value'],'58 anos');self.assertIsNone(b['closed'])
+  self.login();b=self.ident();self.assertEqual(a['id'],b['id']);self.assertTrue(b['returning']);self.assertEqual(b['facts'][0]['value'],'58 anos');self.assertIsNone(b['closed']);self.assertEqual(len([x for x in self.pro.get('/api/cases').json() if x.get('cpf_mask')]),1)
+  self.assertTrue(any('Nova conversa' in m['text'] for m in self.pro.get('/api/cases/'+a['id']).json()['messages']));self.assertFalse(any('Nova conversa' in m['text'] for m in b['messages']));self.assertEqual(len(b['messages']),1)
 class GravidadeTests(Base):
  def say(self,t,c=None):
   r=(c or self.pat).post('/api/cases/'+self.p+'/chat',json={'text':t});self.assertEqual(r.status_code,200,r.text);return r.json()
@@ -151,3 +152,14 @@ class IdentChatTests(Base):
   self.start();self.say('Sou Ana Costa');self.say('01/02/1975');self.pat.post('/api/cases/'+self.p+'/action',json={'action':'finish_patient','text':''})
   b=self.pat.post('/api/patient/identify',json={'cpf':'52998224725'}).json();self.assertIn('Ana',b['messages'][0]['text']);self.assertIsNone(b.get('ident'))
 if __name__=='__main__':unittest.main()
+
+class AgendamentoChatTests(IdentChatTests):
+ def test_booking_in_chat(self):
+  self.start();self.say('Maria Souza');self.say('25/03/1980')
+  p=self.say('Olá, quero agendar uma consulta de rotina');self.assertIn('Anotei: rotina',p['messages'][-1]['text']);self.assertEqual(p['booking'],'')
+  p=self.say('Teleconsulta, de manhã');self.assertIn('registrado',p['messages'][-1]['text']);self.assertIn('rotina',p['booking']);self.assertEqual(p['tele']['status'],'solicitada')
+ def test_booking_asks_reason_and_can_cancel(self):
+  self.start();self.say('Maria Souza');self.say('25/03/1980');p=self.say('Quero marcar uma consulta');self.assertIn('motivo',p['messages'][-1]['text'])
+  p=self.say('deixa pra lá');self.assertIn('não vou registrar',p['messages'][-1]['text']);self.assertEqual(p['booking'],'')
+ def test_alert_overrides_booking(self):
+  self.start();self.say('Quero agendar uma consulta');p=self.say('Estou com dor no peito agora');self.assertTrue(p['alert']);self.assertNotIn('registrado',p['messages'][-1]['text'])
