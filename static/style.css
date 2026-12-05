@@ -96,3 +96,5 @@ nav button{font-size:11px;padding:4px 2px;min-width:0;letter-spacing:-.1px;overf
 .chatTools button{white-space:nowrap;flex:0 0 auto}
 .refChip{flex-wrap:wrap}.refChip>:first-child{flex:1 1 180px;min-width:0}.refChip button{flex:0 0 auto;white-space:nowrap;min-height:40px;padding:8px 12px}
 @media(max-width:560px){.toast{top:10px;bottom:auto}}
+#care h3{font-size:15px;margin:14px 0 4px}#care .orient{border:2px solid #a3201a;background:#fdecea;border-radius:12px;padding:10px 12px;margin:12px 0}#care .orient .rules{margin:6px 0 2px}
+#careForm textarea{min-height:0}#careReeval{margin-top:10px}#careReevalForm label{flex:1 1 220px}
