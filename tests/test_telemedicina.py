@@ -206,3 +206,17 @@ class IconTests(Base):
  def test_icons_served(self):
   for u in ('/favicon.ico','/static/icon.svg','/static/icon-512.png','/static/manifest.webmanifest'):self.assertEqual(self.pat.get(u).status_code,200,u)
   self.assertIn('rel="icon"',self.pat.get('/').text)
+
+class CareSaveKeepsReleasedTests(Base):
+ def test_saving_draft_after_release_keeps_plan_visible_and_reeval_works(self):
+  self.login();body={'orientacoes':['Beba água.'],'release':True}
+  self.pro.post('/api/cases/'+self.p+'/care',json=body)
+  r=self.pro.post('/api/cases/'+self.p+'/care',json={'orientacoes':['Beba mais água.'],'release':False}).json()
+  self.assertEqual(r['care']['status'],'liberado');self.assertEqual(self.pat.get('/api/cases/'+self.p).json()['care']['orientacoes'],['Beba mais água.'])
+  self.assertEqual(self.pat.post('/api/cases/'+self.p+'/care/reeval',json={'motivo':'Dor persiste'}).status_code,200)
+ def test_reeval_after_close_and_new_episode(self):
+  self.login();a=self.pat.post('/api/patient/identify',json={'cpf':'529.982.247-25'}).json();i=a['id']
+  self.pro.post('/api/cases/'+i+'/care',json={'orientacoes':['Ok.'],'release':True})
+  self.pat.post('/api/cases/'+i+'/action',json={'action':'finish_patient','text':''})
+  self.assertEqual(self.pat.post('/api/cases/'+i+'/care/reeval',json={'motivo':'Dor persiste'}).status_code,200)
+  b=self.pat.post('/api/patient/identify',json={'cpf':'529.982.247-25'}).json();self.assertEqual(b['id'],i);self.assertEqual(b['care']['status'],'liberado')
