@@ -5,7 +5,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import server as s
 from fastapi.testclient import TestClient
 
-class TeleTests(unittest.TestCase):
+class Base(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();self.old=s.DB;s.DB=Path(self.tmp.name)/'t.sqlite3'
   self.key=patch.object(s,'key',return_value='');self.key.start()
@@ -15,6 +15,7 @@ class TeleTests(unittest.TestCase):
  def login(self):self.assertEqual(self.pro.post('/api/pro/login',json={'code':s.PRO_CODE}).status_code,200)
  def act(self,c,a,text='',code=200):
   r=c.post('/api/cases/'+self.p+'/action',json={'action':a,'text':text});self.assertEqual(r.status_code,code,r.text);return r.json()
+class TeleTests(Base):
  def test_pro_area_protected(self):
   for m,u,b in [('get','/api/cases',None),('delete','/api/cases',None),('get','/api/clinical/modules',None),('post','/api/cases',{'seed':'alerta'})]:
    r=self.pat.request(m,u,json=b);self.assertEqual(r.status_code,401,u)
@@ -44,4 +45,14 @@ class TeleTests(unittest.TestCase):
  def test_inperson_and_cancel(self):
   self.login();self.act(self.pat,'tele_request');p=self.act(self.pro,'tele_cancel');self.assertEqual(p['tele']['status'],'cancelada')
   p=self.act(self.pro,'refer_inperson','Avaliar na UBS');self.assertEqual(p['tele']['status'],'presencial')
+class FinishTests(Base):
+ def test_finish_by_patient_blocks_chat(self):
+  self.login();self.assertEqual(self.act(self.pat,'finish','',401)['detail'][:6],'Acesso')
+  p=self.act(self.pat,'finish_patient');self.assertEqual(p['closed']['by'],'paciente')
+  self.assertEqual(self.pat.post('/api/cases/'+self.p+'/chat',json={'text':'oi'}).status_code,409)
+  self.act(self.pat,'reopen','',401);p=self.act(self.pro,'reopen');self.assertIsNone(p['closed'])
+  self.assertEqual(self.pat.post('/api/cases/'+self.p+'/chat',json={'text':'oi'}).status_code,200)
+ def test_finish_by_pro(self):
+  self.login();p=self.act(self.pro,'finish','Atendimento encerrado');self.assertEqual(p['closed']['by'],'profissional');self.assertIn('concluída',p['messages'][-1]['text'])
+  self.assertEqual(self.pat.post('/api/cases/'+self.p+'/chat',json={'text':'oi'}).status_code,409)
 if __name__=='__main__':unittest.main()
