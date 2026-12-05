@@ -6,6 +6,7 @@ function afterIdentify(){document.body.classList.remove('noNav');go(p.profile?'h
 async function loadCase(){const id=localStorage.getItem('medtech_case');p=null;if(id){try{p=await api('/cases/'+id);if(!p.cpf_mask)p=null}catch{p=null}}if(!p)return showIdentify();afterIdentify()}
 const fmtCpf=v=>{const d=v.replace(/\D/g,'').slice(0,11);return d.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2')};
 function genCpf(){const d=Array.from({length:9},()=>Math.floor(Math.random()*10));for(const n of [9,10]){const s=d.reduce((a,x,i)=>a+x*(n+1-i),0);d.push((s*10%11)%10)}return d.join('')}
+$('leave').onclick=()=>{localStorage.removeItem('medtech_case');p=null;showIdentify();notify('Você saiu. Sua conversa continua salva: informe o mesmo CPF para retomar.')};
 $('cpf').oninput=e=>{e.target.value=fmtCpf(e.target.value)};$('genCpf').onclick=()=>{$('cpf').value=fmtCpf(genCpf());notify('CPF fictício gerado. Guarde-o para retomar este paciente depois.')};
 $('identifyForm').onsubmit=async e=>{e.preventDefault();try{const r=await api('/patient/identify','POST',{cpf:$('cpf').value});p=r;localStorage.setItem('medtech_case',p.id);$('cpf').value='';afterIdentify();notify(r.returning&&p.profile?'Bem-vindo de volta. Seu acompanhamento foi retomado.':'CPF novo: o assistente vai perguntar seu nome na conversa.')}catch(x){notify(x.message)}};
 function update(x){p=x;render()}

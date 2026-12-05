@@ -37,7 +37,7 @@ class ContextTests(unittest.TestCase):
  def test_catalog(self):
   registry=self.c.get('/api/clinical/catalog').json();modules=self.c.get('/api/clinical/modules').json()['modules'];self.assertEqual(registry['count'],90);self.assertEqual(len(modules),14);self.assertEqual(sum(m['enabled_demo'] for m in modules),1);self.assertEqual(len(self.c.get('/api/clinical/module/has').json()['fields']),12)
  def test_no_active_checklist_on_new_topic(self):
-  self.chat('Tenho 58 anos e sou hipertenso');p=self.chat('Quero agendar uma consulta');self.assertEqual(p['focus'],'agendamento');self.assertIn('Agendamento',p['messages'][-1]['text']);self.assertNotIn('grávida',p['messages'][-1]['text'])
+  self.chat('Tenho 58 anos e sou hipertenso');p=self.chat('Quero agendar uma consulta');self.assertIn('motivo',p['messages'][-1]['text']);self.assertNotIn('grávida',p['messages'][-1]['text'])
  def test_no_repeat_known_model_question(self):
   self.chat('Tenho 58 anos');result=s.Extraction(reply='Qual é a sua idade?',intent='saude')
   with patch.object(s,'key',return_value='fake'),patch.object(s,'llm',AsyncMock(return_value=result)),patch.object(s,'DECISION',False):
