@@ -202,3 +202,7 @@ class CareTests(Base):
   self.assertEqual(self.pat.post('/api/cases/'+self.p+'/care/reeval',json={'motivo':'outra'}).status_code,409)
   self.assertEqual(self.pat.post('/api/cases/'+self.p+'/care/reeval/confirm',json={'quando':'x'}).status_code,401)
   o=self.pro.post('/api/cases/'+self.p+'/care/reeval/confirm',json={'quando':'12/12 às 14h'}).json();self.assertEqual(o['care']['reeval']['status'],'confirmada')
+class IconTests(Base):
+ def test_icons_served(self):
+  for u in ('/favicon.ico','/static/icon.svg','/static/icon-512.png','/static/manifest.webmanifest'):self.assertEqual(self.pat.get(u).status_code,200,u)
+  self.assertIn('rel="icon"',self.pat.get('/').text)

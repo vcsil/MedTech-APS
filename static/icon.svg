@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="MedTech APS">
+<rect width="512" height="512" rx="112" fill="#124b43"/>
+<path d="M216 96h80a24 24 0 0 1 24 24v96h96a24 24 0 0 1 24 24v32a24 24 0 0 1-24 24h-96v96a24 24 0 0 1-24 24h-80a24 24 0 0 1-24-24v-96h-96a24 24 0 0 1-24-24v-32a24 24 0 0 1 24-24h96v-96a24 24 0 0 1 24-24z" fill="#deeee6"/>
+<path d="M104 256h88l24-52 40 104 32-72 20 20h100" fill="none" stroke="#136557" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
