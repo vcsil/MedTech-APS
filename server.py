@@ -317,10 +317,12 @@ def parse_name(text):
 def parse_date(text):
     import datetime
     s_=norm(text);d=None
-    m=re.search(r'\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\b',s_) or re.search(r'\b(\d{1,2}) de (\w+) de (\d{4})\b',s_)
+    m=re.search(r'\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b',s_) or re.search(r'\b(\d{1,2})(?: de)? ([a-z]+)(?: de)? (\d{4}|\d{2})\b',s_)
     try:
         if m:
-            mes=int(m[2]) if m[2].isdigit() else MESES.get(m[2],0);d=datetime.date(int(m[3]),mes,int(m[1]))
+            mes=int(m[2]) if m[2].isdigit() else MESES.get(m[2],0);y=int(m[3])
+            if len(m[3])==2:y+=2000 if y<=datetime.date.today().year%100 else 1900
+            d=datetime.date(y,mes,int(m[1]))
         else:
             m=re.search(r'\b(\d{4})-(\d{2})-(\d{2})\b',s_)
             if m:d=datetime.date(int(m[1]),int(m[2]),int(m[3]))
@@ -341,7 +343,10 @@ def ident_step(p,text):
         p['profile']={'nome':n,'nascimento':None};p['name']=n[:40]+' · '+p.get('cpf_mask','');p['ident']='nascimento'
         message(p,'assistant','Muito prazer, '+n.split()[0]+'! Para cuidar bem de você, qual é a sua data de nascimento? (dd/mm/aaaa)');event(p,'identificacao','Nome informado no chat');return True
     d=parse_date(text)
-    if not d:return False
+    if not d:
+        if re.search(r'\d',text) or re.search('|'.join(MESES),norm(text)):
+            message(p,'assistant',first_name(p)+', não consegui entender a data. Pode escrever no formato dd/mm/aaaa? Por exemplo: 07/12/1972.');return True
+        return False
     p['profile']['nascimento']=d.isoformat();set_age(p,d);p['ident']=None
     message(p,'assistant','Tudo certo, '+first_name(p)+'. Como posso ajudar você hoje?');event(p,'identificacao','Data de nascimento informada no chat');return True
 def ident_nudge(p):
