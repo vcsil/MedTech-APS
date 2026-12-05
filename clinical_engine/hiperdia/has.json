@@ -1,0 +1,135 @@
+{
+  "id": "HIP_HAS_COLETA",
+  "version": "0.4.0",
+  "name": "Acompanhamento de hipertensão — coleta demonstrativa",
+  "type": "anamnese_estruturada_nao_validada",
+  "enabled_demo": true,
+  "enabled_clinical": false,
+  "clinical_review": "pendente",
+  "sources": [
+    "HIP-04",
+    "HIP-01"
+  ],
+  "population": "Adulto com hipertensão preexistente relatada; gestação/puerpério e menores requerem outro fluxo e revisão humana.",
+  "fields": [
+    {
+      "id": "idade",
+      "label": "Idade",
+      "question": "Qual é a sua idade?",
+      "type": "age",
+      "required": true,
+      "source": "PCDT p. 14–15; delimitação do MVP"
+    },
+    {
+      "id": "escopo",
+      "label": "Gestação ou puerpério",
+      "question": "Você está grávida ou teve parto recentemente? Se isso não se aplica a você, pode informar.",
+      "type": "choice",
+      "options": [
+        "Sim",
+        "Não",
+        "Não se aplica",
+        "Não sei"
+      ],
+      "required": true,
+      "source": "PCDT seções específicas; exclusão de escopo do MVP"
+    },
+    {
+      "id": "motivo",
+      "label": "Motivo do contato",
+      "question": "O que você gostaria de resolver ou acompanhar hoje?",
+      "type": "text",
+      "required": true,
+      "source": "Adaptação de coleta do MedTech"
+    },
+    {
+      "id": "medida",
+      "label": "Pressão relatada",
+      "question": "Você mediu sua pressão recentemente? Se souber, diga os dois números e onde mediu.",
+      "type": "text",
+      "required": true,
+      "source": "PCDT p. 57; Diretriz 2025"
+    },
+    {
+      "id": "contexto_medida",
+      "label": "Contexto da pressão",
+      "question": "Quando e onde você fez essa medição? Foi em casa, na UBS ou em outro local?",
+      "type": "text",
+      "required": false,
+      "source": "PCDT p. 57; Diretriz 2025"
+    },
+    {
+      "id": "medicamento",
+      "label": "Medicamentos em uso",
+      "question": "Quais remédios para pressão você usa atualmente? Se souber, informe dose e horários.",
+      "type": "text",
+      "required": true,
+      "source": "PCDT p. 14–15 e 57"
+    },
+    {
+      "id": "adesao",
+      "label": "Adesão relatada",
+      "question": "Tem conseguido usar os medicamentos como foram prescritos?",
+      "type": "choice",
+      "options": [
+        "Sim",
+        "Às vezes não",
+        "Não",
+        "Não uso medicamentos",
+        "Não sei"
+      ],
+      "required": true,
+      "source": "PCDT p. 55–57"
+    },
+    {
+      "id": "barreira",
+      "label": "Dificuldades",
+      "question": "Há alguma dificuldade para conseguir ou usar os remédios? Por exemplo, esquecimento, acesso ou efeitos desagradáveis.",
+      "type": "text",
+      "required": false,
+      "source": "PCDT p. 55–56"
+    },
+    {
+      "id": "efeito",
+      "label": "Possíveis efeitos adversos",
+      "question": "Percebeu algum mal-estar que gostaria de discutir sobre os medicamentos?",
+      "type": "text",
+      "required": false,
+      "source": "PCDT p. 57"
+    },
+    {
+      "id": "sintomas_atuais",
+      "label": "Sintomas atuais",
+      "question": "Você está sentindo algum sintoma agora que gostaria de registrar?",
+      "type": "text",
+      "required": true,
+      "source": "PCDT p. 15 e 57"
+    },
+    {
+      "id": "comorbidades",
+      "label": "Outras condições",
+      "question": "Tem outras doenças já diagnosticadas, como diabetes ou doença do coração ou dos rins?",
+      "type": "text",
+      "required": false,
+      "source": "PCDT p. 15"
+    },
+    {
+      "id": "seguimento",
+      "label": "Acompanhamento",
+      "question": "Quando foi sua última consulta de acompanhamento, se lembrar?",
+      "type": "text",
+      "required": false,
+      "source": "PCDT p. 56–58"
+    }
+  ],
+  "not_implemented": [
+    "diagnóstico",
+    "escore de risco cardiovascular",
+    "metas pressóricas",
+    "prescrição",
+    "interpretação de exames",
+    "periodicidade automática",
+    "classificação de urgência validada"
+  ],
+  "notes": "Perguntas autorais baseadas nos domínios do PCDT, não uma escala validada. Respostas não informadas mantêm lacunas. Não usar com pacientes reais. Na v0.4, campos são exibidos para revisão, nunca uma sequência obrigatória. Escopo gestacional não é presumido por identidade de gênero; se ausente, revisão humana. Não solicitar informação sensível por rotina."
+}

@@ -1,0 +1,39 @@
+MedTech v0.4 — testes de backend (local e mock, sem API autenticada)
+test_alert_continue_and_handoff (test_demo.DemoTests.test_alert_continue_and_handoff)
+test_correction_and_pressure (test_demo.DemoTests.test_correction_and_pressure)
+test_corrimento_no_alert_onset (test_demo.DemoTests.test_corrimento_no_alert_onset)
+test_failure (test_demo.DemoTests.test_failure)
+test_measure_and_booking (test_demo.DemoTests.test_measure_and_booking)
+test_mocked_llm_symptom_not_alert (test_demo.DemoTests.test_mocked_llm_symptom_not_alert)
+test_negation_third (test_demo.DemoTests.test_negation_third)
+test_off_topic (test_demo.DemoTests.test_off_topic)
+test_pause_and_persist (test_demo.DemoTests.test_pause_and_persist)
+test_refill (test_demo.DemoTests.test_refill)
+test_catalog (test_dialogue.ContextTests.test_catalog)
+test_change_topic (test_dialogue.ContextTests.test_change_topic)
+test_exact_regression (test_dialogue.ContextTests.test_exact_regression)
+test_mock_bad_model (test_dialogue.ContextTests.test_mock_bad_model)
+test_mock_bad_question_no_focus (test_dialogue.ContextTests.test_mock_bad_question_no_focus)
+test_no_active_checklist_on_new_topic (test_dialogue.ContextTests.test_no_active_checklist_on_new_topic)
+test_no_assumption_gender (test_dialogue.ContextTests.test_no_assumption_gender)
+test_no_pressure_unit_invented (test_dialogue.ContextTests.test_no_pressure_unit_invented)
+test_no_repeat_known_model_question (test_dialogue.ContextTests.test_no_repeat_known_model_question)
+test_no_repeated_onset_from_model (test_dialogue.ContextTests.test_no_repeated_onset_from_model)
+test_refusal (test_dialogue.ContextTests.test_refusal)
+test_short_unknown (test_dialogue.ContextTests.test_short_unknown)
+test_suggestions_off_topic_and_known (test_dialogue.ContextTests.test_suggestions_off_topic_and_known)
+test_third_party_no_profile (test_dialogue.ContextTests.test_third_party_no_profile)
+test_unrelated_question (test_dialogue.ContextTests.test_unrelated_question)
+Ran 25 tests in 0.556s
+OK
+
+PASS fluxo contextual → fila → módulo → intervenção humana → plano → persistência em recarga
+PASS 320px, quatro telas sem overflow horizontal
+PASS 375px, quatro telas sem overflow horizontal
+PASS 390px, quatro telas sem overflow horizontal
+PASS 430px, quatro telas sem overflow horizontal
+PASS 440px, quatro telas sem overflow horizontal
+PASS 768px, quatro telas sem overflow horizontal
+PASS 1024px, quatro telas sem overflow horizontal
+PASS nenhum erro JavaScript durante o cenário
+Navegação via ponte TestClient; teste não equivale a rede ou dispositivo físico.

@@ -1,0 +1,309 @@
+{
+  "version": "0.4.0",
+  "modules": [
+    {
+      "id": "HIP_HAS_COLETA",
+      "area": "HIPERDIA",
+      "priority": "P0",
+      "sources": [
+        "HIP-04",
+        "HIP-01"
+      ],
+      "type": "coleta demonstrativa",
+      "status": "habilitado_demo",
+      "enabled_demo": true,
+      "enabled_clinical": false,
+      "activation_rules": "hiperdia/has.json",
+      "review": "pendente",
+      "next_steps": [
+        "Revisão clínica humana",
+        "Teste com API real",
+        "Teste em dispositivo real"
+      ]
+    },
+    {
+      "id": "PSI_PHQ9",
+      "area": "Psiquiatria",
+      "priority": "P1",
+      "sources": [
+        "PSI-02",
+        "PSI-01"
+      ],
+      "type": "questionário pontuado",
+      "status": "bloqueado",
+      "enabled_demo": false,
+      "enabled_clinical": false,
+      "activation_rules": null,
+      "review": "pendente",
+      "next_steps": [
+        "Identificar versão e licença",
+        "Conferir público, modo de aplicação e redação",
+        "Extrair campos e cálculo oficial quando aplicável",
+        "Revisar alertas, dados ausentes e exclusões",
+        "Testar e aprovar com profissional"
+      ]
+    },
+    {
+      "id": "HIP_FINDRISC",
+      "area": "HIPERDIA",
+      "priority": "P1",
+      "sources": [
+        "HIP-15",
+        "HIP-16"
+      ],
+      "type": "rastreamento",
+      "status": "bloqueado",
+      "enabled_demo": false,
+      "enabled_clinical": false,
+      "activation_rules": null,
+      "review": "pendente",
+      "next_steps": [
+        "Identificar versão e licença",
+        "Conferir público, modo de aplicação e redação",
+        "Extrair campos e cálculo oficial quando aplicável",
+        "Revisar alertas, dados ausentes e exclusões",
+        "Testar e aprovar com profissional"
+      ]
+    },
+    {
+      "id": "HIP_DM2",
+      "area": "HIPERDIA",
+      "priority": "P1",
+      "sources": [
+        "HIP-08",
+        "HIP-09",
+        "HIP-12"
+      ],
+      "type": "coleta e acompanhamento",
+      "status": "bloqueado",
+      "enabled_demo": false,
+      "enabled_clinical": false,
+      "activation_rules": null,
+      "review": "pendente",
+      "next_steps": [
+        "Identificar versão e licença",
+        "Conferir público, modo de aplicação e redação",
+        "Extrair campos e cálculo oficial quando aplicável",
+        "Revisar alertas, dados ausentes e exclusões",
+        "Testar e aprovar com profissional"
+      ]
+    },
+    {
+      "id": "IDO_IVCF20",
+      "area": "Pessoa idosa",
+      "priority": "P1",
+      "sources": [
+        "IDO-02",
+        "IDO-03",
+        "IDO-04"
+      ],
+      "type": "vulnerabilidade",
+      "status": "bloqueado",
+      "enabled_demo": false,
+      "enabled_clinical": false,
+      "activation_rules": null,
+      "review": "pendente",
+      "next_steps": [
+        "Identificar versão e licença",
+        "Conferir público, modo de aplicação e redação",
+        "Extrair campos e cálculo oficial quando aplicável",
+        "Revisar alertas, dados ausentes e exclusões",
+        "Testar e aprovar com profissional"
+      ]
+    },
+    {
+      "id": "GO_EPDS",
+      "area": "Ginecologia e obstetrícia",
+      "priority": "P2",
+      "sources": [
+        "GO-17"
+      ],
+      "type": "questionário pontuado",
+      "status": "bloqueado",
+      "enabled_demo": false,
+      "enabled_clinical": false,
+      "activation_rules": null,
+      "review": "pendente",
+      "next_steps": [
+        "Identificar versão e licença",
+        "Conferir público, modo de aplicação e redação",
+        "Extrair campos e cálculo oficial quando aplicável",
+        "Revisar alertas, dados ausentes e exclusões",
+        "Testar e aprovar com profissional"
+      ]
+    },
+    {
+      "id": "IDO_GDS15",
+      "area": "Pessoa idosa",
+      "priority": "P2",
+      "sources": [
+        "IDO-09"
+      ],
+      "type": "questionário pontuado",
+      "status": "bloqueado",
+      "enabled_demo": false,
+      "enabled_clinical": false,
+      "activation_rules": null,
+      "review": "pendente",
+      "next_steps": [
+        "Identificar versão e licença",
+        "Conferir público, modo de aplicação e redação",
+        "Extrair campos e cálculo oficial quando aplicável",
+        "Revisar alertas, dados ausentes e exclusões",
+        "Testar e aprovar com profissional"
+      ]
+    },
+    {
+      "id": "IDO_KATZ",
+      "area": "Pessoa idosa",
+      "priority": "P2",
+      "sources": [
+        "IDO-06"
+      ],
+      "type": "funcionalidade",
+      "status": "bloqueado",
+      "enabled_demo": false,
+      "enabled_clinical": false,
+      "activation_rules": null,
+      "review": "pendente",
+      "next_steps": [
+        "Identificar versão e licença",
+        "Conferir público, modo de aplicação e redação",
+        "Extrair campos e cálculo oficial quando aplicável",
+        "Revisar alertas, dados ausentes e exclusões",
+        "Testar e aprovar com profissional"
+      ]
+    },
+    {
+      "id": "IDO_SARCF",
+      "area": "Pessoa idosa",
+      "priority": "P2",
+      "sources": [
+        "IDO-10"
+      ],
+      "type": "rastreamento",
+      "status": "bloqueado",
+      "enabled_demo": false,
+      "enabled_clinical": false,
+      "activation_rules": null,
+      "review": "pendente",
+      "next_steps": [
+        "Identificar versão e licença",
+        "Conferir público, modo de aplicação e redação",
+        "Extrair campos e cálculo oficial quando aplicável",
+        "Revisar alertas, dados ausentes e exclusões",
+        "Testar e aprovar com profissional"
+      ]
+    },
+    {
+      "id": "ARB_DENGUE",
+      "area": "Dengue e arboviroses",
+      "priority": "P2",
+      "sources": [
+        "ARB-01",
+        "ARB-02",
+        "ARB-03"
+      ],
+      "type": "fluxo assistencial",
+      "status": "bloqueado",
+      "enabled_demo": false,
+      "enabled_clinical": false,
+      "activation_rules": null,
+      "review": "pendente",
+      "next_steps": [
+        "Identificar versão e licença",
+        "Conferir público, modo de aplicação e redação",
+        "Extrair campos e cálculo oficial quando aplicável",
+        "Revisar alertas, dados ausentes e exclusões",
+        "Testar e aprovar com profissional"
+      ]
+    },
+    {
+      "id": "PED_MCHAT",
+      "area": "Pediatria",
+      "priority": "P2",
+      "sources": [
+        "PED-03"
+      ],
+      "type": "rastreamento com seguimento",
+      "status": "bloqueado",
+      "enabled_demo": false,
+      "enabled_clinical": false,
+      "activation_rules": null,
+      "review": "pendente",
+      "next_steps": [
+        "Identificar versão e licença",
+        "Conferir público, modo de aplicação e redação",
+        "Extrair campos e cálculo oficial quando aplicável",
+        "Revisar alertas, dados ausentes e exclusões",
+        "Testar e aprovar com profissional"
+      ]
+    },
+    {
+      "id": "PED_AIDPI",
+      "area": "Pediatria",
+      "priority": "P3",
+      "sources": [
+        "PED-04"
+      ],
+      "type": "protocolo profissional",
+      "status": "bloqueado",
+      "enabled_demo": false,
+      "enabled_clinical": false,
+      "activation_rules": null,
+      "review": "pendente",
+      "next_steps": [
+        "Identificar versão e licença",
+        "Conferir público, modo de aplicação e redação",
+        "Extrair campos e cálculo oficial quando aplicável",
+        "Revisar alertas, dados ausentes e exclusões",
+        "Testar e aprovar com profissional"
+      ]
+    },
+    {
+      "id": "NEU_BARTHEL",
+      "area": "Neurologia",
+      "priority": "P2",
+      "sources": [
+        "NEU-01",
+        "IDO-08"
+      ],
+      "type": "funcionalidade",
+      "status": "bloqueado",
+      "enabled_demo": false,
+      "enabled_clinical": false,
+      "activation_rules": null,
+      "review": "pendente",
+      "next_steps": [
+        "Identificar versão e licença",
+        "Conferir público, modo de aplicação e redação",
+        "Extrair campos e cálculo oficial quando aplicável",
+        "Revisar alertas, dados ausentes e exclusões",
+        "Testar e aprovar com profissional"
+      ]
+    },
+    {
+      "id": "HOM_PREVENCAO",
+      "area": "Saúde do homem",
+      "priority": "P2",
+      "sources": [
+        "HOM-01",
+        "HOM-02",
+        "HOM-03"
+      ],
+      "type": "orientação e coleta",
+      "status": "bloqueado",
+      "enabled_demo": false,
+      "enabled_clinical": false,
+      "activation_rules": null,
+      "review": "pendente",
+      "next_steps": [
+        "Identificar versão e licença",
+        "Conferir público, modo de aplicação e redação",
+        "Extrair campos e cálculo oficial quando aplicável",
+        "Revisar alertas, dados ausentes e exclusões",
+        "Testar e aprovar com profissional"
+      ]
+    }
+  ]
+}
