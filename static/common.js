@@ -1,0 +1,14 @@
+'use strict';
+const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function fmt(s){return esc(s).replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>').replace(/\*([^*\n]+)\*/g,'<i>$1</i>').replace(/`([^`\n]+)`/g,'<code>$1</code>');}
+const labels={idade:'Identificação · idade',motivo:'Motivo do contato',condicao:'Condições relatadas',sintoma:'Sintomas presentes e negados',inicio:'Início e evolução',medida:'Medidas relatadas',medicamento:'Medicamentos',adesao:'Adesão ao tratamento',pendencia:'Pendências de cuidado',historico:'Histórico',observacao:'Observações relevantes',perfil_genero:'Identidade de gênero relatada',escopo:'Gestação/puerpério (quando informado)',estoque:'Estoque relatado',contexto_medida:'Contexto da medida',barreira:'Dificuldades de acesso/uso',efeito:'Mal-estar relatado',sintomas_atuais:'Sintomas atuais',comorbidades:'Outras condições',seguimento:'Seguimento'};
+const teleLabels={nenhuma:'Sem teleconsulta',solicitada:'Solicitada',agendada:'Agendada',em_andamento:'Em andamento',concluida:'Concluída',cancelada:'Cancelada',presencial:'Encaminhado ao presencial'};
+let toastTimer;
+function notify(t){$('toast').textContent=t;$('toast').classList.remove('hidden');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.add('hidden'),3800)}
+async function api(path,method='GET',body){const r=await fetch('/api'+path,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});if(!r.ok){let j=await r.json().catch(()=>({}));const e=Error(typeof j.detail==='string'?j.detail:'Não foi possível concluir a operação.');e.status=r.status;throw e}return r.json()}
+const when=t=>new Date(t*1000).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
+const fakeLink=room=>'https://teleconsulta-simulada.medtech.invalid/sala/'+room;
+function factsHTML(p,source=false){return Object.entries(labels).filter(([k])=>p.facts.some(f=>f.kind===k)||['idade','motivo','condicao','sintoma','medicamento','pendencia'].includes(k)).map(([k,l])=>{let list=p.facts.filter(f=>f.kind===k);return `<div class="fact"><b>${l}</b><div class="val">${list.length?list.map(f=>`${esc(f.value)}${f.status!=='relatado'?' ('+esc(f.status)+')':''}${source?`<small>Relato: ${esc(f.source)} · ${esc(when(f.at))}</small>`:''}`).join('<br>'):'<span class="muted">Não informado</span>'}</div></div>`}).join('')}
+function rulesHTML(rules){return rules&&rules.length?`<ul class="rules">${rules.map(r=>`<li>${esc(r)}</li>`).join('')}</ul>`:'<p class="muted">Nenhuma regra acionada ainda.</p>'}
+function go(id){document.querySelectorAll('.page').forEach(e=>e.classList.toggle('hidden',e.id!==id));document.querySelectorAll('nav button').forEach(e=>e.classList.toggle('active',e.dataset.go===id));window.scrollTo(0,0);if(window.onGo)window.onGo(id)}
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));

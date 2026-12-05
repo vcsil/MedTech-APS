@@ -1,5 +1,5 @@
 """MedTech APS v0.4. Exclusively synthetic, single-device research demo."""
-import asyncio, json, logging, os, re, sqlite3, time, unicodedata, uuid
+import asyncio, hashlib, hmac, json, logging, os, re, secrets, sqlite3, time, unicodedata, uuid
 from pathlib import Path
 from contextlib import contextmanager
 from typing import Literal
@@ -20,6 +20,14 @@ MODEL=os.getenv('MEDTECH_MODEL','gemini-3.5-flash-lite')
 BASE=os.getenv('MEDTECH_API_BASE','https://generativelanguage.googleapis.com/v1beta/openai/').rstrip('/')
 DECISION=os.getenv('MEDTECH_DECISION','1')=='1'
 LOCKS={}
+# Acesso profissional de demonstração: código definido por variável de ambiente (não é autenticação real).
+PRO_CODE=os.getenv('MEDTECH_PRO_CODE','').strip() or 'demo-aps'
+SECRET=os.getenv('MEDTECH_SECRET','').strip() or secrets.token_hex(16)
+FAILS=[]
+def pro_token():return hmac.new(SECRET.encode(),PRO_CODE.encode(),hashlib.sha256).hexdigest()
+def is_pro(request):return hmac.compare_digest(request.cookies.get('pro_session',''),pro_token())
+def need_pro(request):
+    if not is_pro(request):raise HTTPException(401,'Acesso profissional necessário. Entre em /profissional com o código de demonstração.')
 
 def norm(s): return ''.join(c for c in unicodedata.normalize('NFKD',s.lower()) if not unicodedata.combining(c))
 def uid(): return uuid.uuid4().hex
@@ -41,10 +49,12 @@ class Extraction(BaseModel):
 class Message(BaseModel):
     text:str=Field(min_length=1,max_length=1500)
 class Action(BaseModel):
-    action:Literal['pause','resume','take','release','close_alert','plan','human','booking','measure']
+    action:Literal['pause','resume','take','release','close_alert','plan','human','booking','measure','consent','tele_request','tele_schedule','tele_start','tele_end','tele_cancel','refer_inperson']
     text:str=Field(default='',max_length=1500)
     systolic:int|None=None
     diastolic:int|None=None
+class Login(BaseModel):
+    code:str=Field(max_length=100)
 class NewCase(BaseModel):
     name:str=Field(default='Nova conversa',max_length=50)
     seed:Literal['none','hipertensao','corrimento','medicacao','alerta']='none'
@@ -71,7 +81,7 @@ def event(p,typ,detail=''):
 def message(p,role,text):
     p['messages'].append({'id':uid(),'role':role,'text':text,'at':stamp()});p['updated']=stamp()
 def new(name):
-    p={'id':uid(),'name':name,'facts':[],'changes':[],'messages':[],'events':[],'alert':False,'alert_reasons':[],'owner':'assistant','paused':False,'plan':'','booking':'','readings':[],'intent':'incerto','focus':'geral','pending_question':'','asked':{},'decision':{},'mode':'configured' if key() else 'local','suggestions':['Quero conversar sobre minha saúde.','Preciso agendar um atendimento.'],'updated':stamp()}
+    p={'id':uid(),'name':name,'facts':[],'changes':[],'messages':[],'events':[],'alert':False,'alert_reasons':[],'owner':'assistant','paused':False,'plan':'','booking':'','readings':[],'intent':'incerto','focus':'geral','pending_question':'','asked':{},'decision':{},'consent':None,'tele':{'status':'nenhuma'},'mode':'configured' if key() else 'local','suggestions':['Quero conversar sobre minha saúde.','Preciso agendar um atendimento.'],'updated':stamp()}
     message(p,'assistant','Olá! Sou o assistente MedTech. Como posso ajudar você hoje?');event(p,'sessao','Conversa sintética criada');return p
 
 # Only explicit illustrative terms, not a comprehensive clinical protocol. Never infer absence of risk.
@@ -192,17 +202,35 @@ def merge(p,facts):
         added.append(x)
     return added
 LABELS={'idade':'Idade','motivo':'Motivo','condicao':'Condição relatada','sintoma':'Sintoma','inicio':'Início/duração','medida':'Medida','medicamento':'Medicamento','adesao':'Adesão','pendencia':'Pendência','historico':'Histórico','observacao':'Observação','perfil_genero':'Identidade de gênero relatada','escopo':'Gestação/puerpério relatado','estoque':'Estoque de medicamento','contexto_medida':'Contexto da medida','barreira':'Dificuldades relatadas','efeito':'Mal-estar relatado','sintomas_atuais':'Sintomas atuais','comorbidades':'Outras condições','seguimento':'Seguimento'}
-def priority(p):
+def _priority(p):
     if p['alert']:return {'level':3,'label':'Alerta ativo','reason':'Relato compatível com termo de alerta configurado: '+', '.join(p['alert_reasons'])+'. Revisão humana necessária.'}
     facts=[x for x in p['facts'] if x['subject']=='paciente' and x['status']=='relatado']
     needs=[x['value'] for x in facts if x['kind'] in ('sintoma','pendencia','adesao','barreira','sintomas_atuais')]
     if any(x['kind']=='pendencia' for x in facts):
         stocks=[x['value'] for x in facts if x['kind']=='estoque']; meds=[x['value'] for x in facts if x['kind']=='medicamento']
         if stocks:needs.insert(0,'Estoque relatado'+(' de '+meds[-1] if meds else '')+': '+stocks[-1])
-    if p['booking']:needs.append('Solicitação de atendimento')
+    if p['booking'] or (p.get('tele') or {}).get('status')=='solicitada':needs.append('Solicitação de atendimento')
     if needs:return {'level':2,'label':'Revisão solicitada','reason':'; '.join(needs[:3])+'. Não é classificação de gravidade.'}
     if facts:return {'level':1,'label':'Acompanhamento','reason':'Informações registradas para revisão de rotina. Risco não avaliado.'}
     return {'level':0,'label':'Nova conversa','reason':'Coleta inicial; risco não avaliado.'}
+def priority(p):
+    r=_priority(p)
+    if p['alert']:rules=['Termo de alerta no relato: '+x for x in p['alert_reasons']]
+    else:
+        facts=[x for x in p['facts'] if x['subject']=='paciente' and x['status']=='relatado']
+        rules=[LABELS[x['kind']]+': '+x['value'] for x in facts if x['kind'] in ('sintoma','pendencia','adesao','barreira','sintomas_atuais')]
+        if p['booking']:rules.append('Solicitação de atendimento: '+p['booking'])
+        if (p.get('tele') or {}).get('status')=='solicitada':rules.append('Paciente solicitou teleconsulta')
+        if not rules and facts:rules=['Informações registradas, sem termo de alerta nem pendência de cuidado']
+    r['rules']=rules;return r
+def referral(p):
+    # Sugestão por regras explícitas; a decisão final é sempre do profissional. Não é diagnóstico.
+    pr=priority(p);cl=clinical_summary(p);rules=pr['rules']
+    if p['alert']:return {'modality':'presencial','label':'Atendimento presencial de urgência','why':'O relato contém termo de alerta configurado. Em uma situação real, procure um serviço de urgência; o chat não substitui esse atendimento.','rules':rules}
+    if cl.get('active') and cl['status'].startswith('fora do escopo'):return {'modality':'presencial','label':'Avaliação presencial com profissional de saúde','why':'O caso está fora do escopo do módulo de coleta desta demonstração; a equipe deve revisar.','rules':rules}
+    if pr['level']>=2:return {'modality':'teleconsulta','label':'Teleconsulta com profissional de saúde','why':'Há relato ou pendência que pede revisão humana: '+'; '.join(rules[:3])+'.','rules':rules}
+    if pr['level']==1:return {'modality':'teleconsulta','label':'Teleconsulta de acompanhamento (rotina)','why':'Informações registradas sem alerta nem pendência. A equipe pode revisar em consulta de rotina.','rules':rules}
+    return None
 def clinical_summary(p):
     facts=p.get('facts',[])
     has=any(f['kind']=='condicao' and f['status']=='relatado' and re.search(r'hipertens|pressao alta',norm(f['value'])) for f in facts)
@@ -217,13 +245,13 @@ def clinical_summary(p):
     age=next((re.search(r'\d+',f['value']) for f in facts if f['kind']=='idade' and f['status']=='relatado'),None)
     out=bool(age and int(age[0])<18) or any(f['kind']=='escopo' and f['status']=='relatado' and norm(f['value'])=='sim' for f in facts)
     return {'active':True,'name':MODULE['name'],'status':'fora do escopo; revisão humana' if out else 'suspenso por alerta' if p['alert'] else 'coleta contextual; elegibilidade clínica não confirmada','fields':fields,'answered':sum(f['status']=='registrado' for f in fields),'total':len(fields),'sources':MODULE['sources']}
-def public(p):return {**p,'priority':priority(p),'clinical':clinical_summary(p)}
+def public(p):return {**p,'tele':p.get('tele') or {'status':'nenhuma'},'priority':priority(p),'clinical':clinical_summary(p),'referral':referral(p)}
 @app.get('/api/clinical/catalog')
-def catalog():return REGISTRY
+def catalog(request:Request):need_pro(request);return REGISTRY
 @app.get('/api/clinical/modules')
-def modules():return json.loads((ROOT/'clinical_engine/modules.json').read_text(encoding='utf-8'))
+def modules(request:Request):need_pro(request);return json.loads((ROOT/'clinical_engine/modules.json').read_text(encoding='utf-8'))
 @app.get('/api/clinical/module/has')
-def module_has():return MODULE
+def module_has(request:Request):need_pro(request);return MODULE
 def last_question(p):
     return next((m['text'] for m in reversed(p['messages']) if m['role']=='assistant' and '?' in m['text'] and 'Meu foco' not in m['text']),'Como posso ajudar com sua saúde?')
 def safety_update(p,text,facts):
@@ -249,12 +277,37 @@ def recover():
         if p.get('busy'):p['busy']=False;save(p)
 @app.get('/')
 def home():return FileResponse(ROOT/'static'/'index.html')
+@app.get('/profissional')
+def pro_page():return FileResponse(ROOT/'static'/'profissional.html')
+@app.get('/sala/{room}')
+def room_page(room:str):return FileResponse(ROOT/'static'/'sala.html')
+@app.post('/api/pro/login')
+def pro_login(b:Login,request:Request):
+    now=time.time();FAILS[:]=[t for t in FAILS if now-t<60]
+    if len(FAILS)>=10:raise HTTPException(429,'Muitas tentativas. Aguarde um minuto.')
+    if not hmac.compare_digest(b.code.strip().encode(),PRO_CODE.encode()):
+        FAILS.append(now);raise HTTPException(401,'Código inválido')
+    r=JSONResponse({'ok':True});secure=request.url.scheme=='https' or request.headers.get('x-forwarded-proto')=='https'
+    r.set_cookie('pro_session',pro_token(),httponly=True,samesite='lax',secure=secure,max_age=8*3600);return r
+@app.post('/api/pro/logout')
+def pro_logout():
+    r=JSONResponse({'ok':True});r.delete_cookie('pro_session');return r
+@app.get('/api/pro/me')
+def pro_me(request:Request):return {'pro':is_pro(request)}
+@app.get('/api/rooms/{room}')
+def room(room:str,request:Request):
+    p=next((x for x in all_cases() if (x.get('tele') or {}).get('room')==room),None)
+    if not p:raise HTTPException(404,'Sala não encontrada')
+    t=p['tele'];pro=is_pro(request)
+    return {'status':t['status'],'when':t.get('when',''),'started_at':t.get('started_at'),'ended_at':t.get('ended_at'),'is_pro':pro,'case_id':p['id'] if pro else None}
 @app.get('/api/status')
 def status():return {'configured':bool(key()),'model':MODEL,'decision_enabled':bool(key() and DECISION),'version':'0.4','catalog_count':REGISTRY.get('count',0)}
 @app.get('/api/cases')
-def cases():return [public(p) for p in sorted(all_cases(),key=lambda p:(priority(p)['level'],p['updated']),reverse=True)]
+def cases(request:Request):
+    need_pro(request);return [public(p) for p in sorted(all_cases(),key=lambda p:(priority(p)['level'],p['updated']),reverse=True)]
 @app.post('/api/cases')
-def create(body:NewCase):
+def create(body:NewCase,request:Request):
+    if body.seed!='none':need_pro(request)
     p=new(body.name.strip() or 'Nova conversa');seed={'hipertensao':'Tenho 58 anos, sou hipertenso e utilizo losartana. Minha PA é 120/81.','corrimento':'Estou com corrimento vaginal.','medicacao':'Meu medicamento está acabando.','alerta':'Estou com dor no peito e falta de ar agora.'}.get(body.seed)
     if seed:
         message(p,'user',seed);result=local_extract(seed,p);p['focus']=active_topic(p,seed,result.facts);changes=merge(p,result.facts);safety_update(p,seed,result.facts);reply,suggestions,pending=choose(p,seed,result,changes);p['pending_question']=pending;p['suggestions']=suggestions;message(p,'assistant',reply);event(p,'exemplo','Cenário sintético pré-carregado por regras locais')
@@ -262,7 +315,8 @@ def create(body:NewCase):
 @app.get('/api/cases/{pid}')
 def get(pid:str):return public(load(pid))
 @app.delete('/api/cases')
-def reset():
+def reset(request:Request):
+    need_pro(request)
     with db() as c:c.execute('DELETE FROM cases')
     return {'ok':True}
 @app.post('/api/cases/{pid}/chat')
@@ -328,9 +382,14 @@ async def chat(pid:str,body:Message):
             q=load(pid)
             if q.get('busy'):q['busy']=False;save(q)
         except HTTPException:pass
+PATIENT_ACTIONS={'pause','resume','booking','measure','consent','tele_request'}
+TELE_FROM={'tele_schedule':('solicitada','nenhuma','cancelada','presencial'),'tele_start':('agendada',),'tele_end':('em_andamento',),'tele_cancel':('solicitada','agendada'),'tele_request':('nenhuma','cancelada','presencial')}
+TELE_TO={'tele_request':'solicitada','tele_schedule':'agendada','tele_start':'em_andamento','tele_end':'concluida','tele_cancel':'cancelada','refer_inperson':'presencial'}
 @app.post('/api/cases/{pid}/action')
-def action(pid:str,b:Action):
-    p=load(pid);a=b.action;t=b.text.strip()
+def action(pid:str,b:Action,request:Request):
+    a=b.action
+    if a not in PATIENT_ACTIONS:need_pro(request)
+    p=load(pid);t=b.text.strip();detail='Ação demonstrativa registrada'
     if a in ('pause','resume','take','release'):p['generation']=p.get('generation',0)+1
     if a=='pause':p['paused']=True
     elif a=='resume':p['paused']=False
@@ -352,4 +411,16 @@ def action(pid:str,b:Action):
         s,d=b.systolic,b.diastolic
         if s is None or d is None or not(50<=s<=300 and 30<=d<=200 and s>d):raise HTTPException(422,'Valores inválidos para demonstração')
         p['readings'].append({'s':s,'d':d,'note':t,'at':stamp()})
-    event(p,a,'Ação demonstrativa registrada');save(p);return public(p)
+    elif a=='consent':
+        p['consent']={'at':stamp(),'version':'LGPD-demo-1'};detail='Consentimento de demonstração registrado (dados sintéticos)'
+    elif a in TELE_TO:
+        tele=p.get('tele') or {'status':'nenhuma'}
+        if a in TELE_FROM and tele['status'] not in TELE_FROM[a]:raise HTTPException(409,'Estado atual da teleconsulta ('+tele['status']+') não permite esta ação')
+        tele['status']=TELE_TO[a]
+        if a=='tele_request':tele['reason']=t;tele['requested_at']=stamp()
+        elif a=='tele_schedule':tele.setdefault('room',uid()[:12]);tele['when']=t;tele['scheduled_at']=stamp();tele.pop('started_at',None);tele.pop('ended_at',None)
+        elif a=='tele_start':tele['started_at']=stamp()
+        elif a=='tele_end':tele['ended_at']=stamp();tele['notes']=t
+        elif a=='refer_inperson':tele['notes']=t
+        p['tele']=tele;detail='Teleconsulta SIMULADA: '+tele['status']+(' · '+t if t else '')
+    event(p,a,detail);save(p);return public(p)

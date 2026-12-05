@@ -1,0 +1,19 @@
+# Blueprint do Render (plano gratuito). Nada é publicado até alguém conectar o repositório.
+# Disco gratuito é efêmero: o SQLite reinicia a cada deploy/reinício (aceitável: dados sintéticos).
+services:
+  - type: web
+    name: medtech-aps-demo
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/status
+    envVars:
+      - key: MEDTECH_API_KEY      # chave Gemini; informe no painel do Render (sync: false)
+        sync: false
+      - key: MEDTECH_PRO_CODE     # código de acesso do painel profissional
+        sync: false
+      - key: MEDTECH_SECRET
+        generateValue: true
+      - key: MEDTECH_MODEL
+        value: gemini-3.5-flash-lite
+      - key: MEDTECH_DECISION
+        value: "0"
