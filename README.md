@@ -21,6 +21,9 @@ $env:MEDTECH_DECISION = '1'
 ## v0.4 — união das duas ramificações v0.3 (05/12/2026)
 A base persistente foi reconciliada com a biblioteca Clinical Engine: SQLite, FastAPI, adaptador Flash-Lite, adaptador Decision 1 experimental, 90 referências (88 URLs distintas), manifesto de 14 módulos (somente HAS habilitado para demonstração), 12 domínios de coleta. Não se trata de RAG documental ou 14 instrumentos executáveis. As fontes da biblioteca e o relatório de origem são preservados. O código antigo de avanço obrigatório por campos não é utilizado.
 
+
+**Uso de instrumentos (esclarecimento):** a hipertensão usa *coleta estruturada baseada no PCDT* (12 campos, completude de coleta, sem escore nem ponto de corte). As demais referências do catálogo (PHQ-9, EPDS, IVCF-20, Katz, GDS-15, FINDRISC-Br etc.) estão *catalogadas para expansão*: nenhum instrumento pontuado é aplicado, e nenhum foi validado clinicamente nesta demo.
+
 - `dialogue.py` registra foco atual, pergunta pendente e perguntas já feitas. Um dado de perfil não muda automaticamente o objetivo do usuário; respostas curtas podem completar o estoque mesmo após uma interrupção. Não há confirmação obrigatória.
 - `perfil_genero` é separado de condições clínicas; gestação/puerpério permanece não informado quando não explicitado, não é inferido por nome, idade ou gênero. Perguntas automáticas sobre gestação/parto/gênero foram bloqueadas nesta demonstração; aplicabilidade do módulo permanece para revisão humana. Gestação explicitamente relatada ou idade inferior a 18 anos é fora do escopo do módulo HAS adulto.
 - O módulo funciona como referência opcional de coleta e revisão, não roteiro rígido. Campos ausentes e recusas permanecem como lacunas; não são completados por inferência. A lista clínica no painel mostra fontes e completude, não gravidade. Dados de terceiros não entram no perfil próprio nos exemplos testados.
