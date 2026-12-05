@@ -34,3 +34,6 @@ body.noNav nav{display:none}body.noNav main{padding-bottom:24px}
 .queue button.p2e{border:2px solid #c77700;background:#fff1d6}
 .orient{border-width:2px}.orient.urgent{border-color:#a3201a;background:#fdecea}.orient.elevated{border-color:#c77700;background:#fff1d6}
 .fact.hyp.first{background:#fdf3f2;border-radius:10px;padding:9px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chip{font-size:12px;background:#eef4f1;color:var(--muted);border-radius:99px;padding:4px 10px}
+.pill.prob{background:#e6edf7;color:#1f3c66}.askLog{max-height:260px;display:flex;flex-direction:column;gap:8px;margin:8px 0}
+.askLog .bubble{max-width:100%}
