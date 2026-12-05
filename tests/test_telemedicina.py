@@ -171,3 +171,8 @@ class DataNascimentoTests(IdentChatTests):
   self.start();self.say('Jhonas');p=self.say('31/02/1990');self.assertIn('dd/mm/aaaa',p['messages'][-1]['text']);self.assertEqual(p['ident'],'nascimento');n=len(p['messages']);self.assertEqual(n,5)
  def test_long_dates(self):
   self.assertEqual(s.parse_date('nasci em 3 de março de 1990').isoformat(),'1990-03-03');self.assertEqual(s.parse_date('07/12/72').isoformat(),'1972-12-07');self.assertEqual(s.parse_date('1 janeiro 2001').isoformat(),'2001-01-01')
+
+class IconTests(Base):
+ def test_icons_served(self):
+  for u in ('/favicon.ico','/static/icon.svg','/static/icon-512.png','/static/manifest.webmanifest'):self.assertEqual(self.pat.get(u).status_code,200,u)
+  self.assertIn('rel="icon"',self.pat.get('/').text)
