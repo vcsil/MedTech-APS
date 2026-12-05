@@ -38,3 +38,20 @@ body.noNav nav{display:none}body.noNav main{padding-bottom:24px}
 .pill.prob{background:#e6edf7;color:#1f3c66}.askLog{max-height:260px;display:flex;flex-direction:column;gap:8px;margin:8px 0}
 .askLog .bubble{max-width:100%}
 .qchips button{text-align:left}
+/* Modal em seções recolhíveis */
+.modalTools{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.modalTools .actions{margin:0}
+details.sec{background:#fff;border:1px solid var(--border);border-radius:14px;margin:10px 0;padding:0;box-shadow:none}
+details.sec>summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 14px;font-size:15px;font-weight:700;list-style:none;min-height:48px}
+details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary::before{content:"";width:8px;height:8px;border-right:2px solid var(--green);border-bottom:2px solid var(--green);transform:rotate(-45deg);transition:transform .15s;flex:none}
+details.sec[open]>summary::before{transform:rotate(45deg)}
+details.sec[open]>summary{border-bottom:1px solid var(--border)}
+.secMeta{margin-left:auto;font-size:12px;font-weight:600;color:var(--muted)}
+.secBody{padding:6px 16px 16px}.secBody>p.muted:first-child{margin-top:8px}
+#summary .fact{display:grid;grid-template-columns:minmax(120px,190px) 1fr;column-gap:16px;align-items:start}
+#summary .fact>small,#summary .fact .val small{grid-column:auto}
+#summary .fact>small{grid-column:2}
+.secBody .fact{padding:10px 0}.secBody .fact:first-child{padding-top:2px}
+.secBody .actions button{min-width:0}
+@media(max-width:560px){#summary .fact{display:block}.secBody{padding:4px 12px 14px}}
+@media(prefers-reduced-motion:reduce){details.sec>summary::before{transition:none}}
