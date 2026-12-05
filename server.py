@@ -49,7 +49,7 @@ class Extraction(BaseModel):
 class Message(BaseModel):
     text:str=Field(min_length=1,max_length=1500)
 class Action(BaseModel):
-    action:Literal['pause','resume','take','release','close_alert','plan','human','booking','measure','consent','tele_request','tele_schedule','tele_start','tele_end','tele_cancel','refer_inperson']
+    action:Literal['pause','resume','take','release','close_alert','plan','human','booking','measure','consent','finish','finish_patient','reopen','tele_request','tele_schedule','tele_start','tele_end','tele_cancel','refer_inperson']
     text:str=Field(default='',max_length=1500)
     systolic:int|None=None
     diastolic:int|None=None
@@ -81,7 +81,7 @@ def event(p,typ,detail=''):
 def message(p,role,text):
     p['messages'].append({'id':uid(),'role':role,'text':text,'at':stamp()});p['updated']=stamp()
 def new(name):
-    p={'id':uid(),'name':name,'facts':[],'changes':[],'messages':[],'events':[],'alert':False,'alert_reasons':[],'owner':'assistant','paused':False,'plan':'','booking':'','readings':[],'intent':'incerto','focus':'geral','pending_question':'','asked':{},'decision':{},'consent':None,'tele':{'status':'nenhuma'},'mode':'configured' if key() else 'local','suggestions':['Quero conversar sobre minha saúde.','Preciso agendar um atendimento.'],'updated':stamp()}
+    p={'id':uid(),'name':name,'facts':[],'changes':[],'messages':[],'events':[],'alert':False,'alert_reasons':[],'owner':'assistant','paused':False,'plan':'','booking':'','readings':[],'intent':'incerto','focus':'geral','pending_question':'','asked':{},'decision':{},'consent':None,'closed':None,'tele':{'status':'nenhuma'},'mode':'configured' if key() else 'local','suggestions':['Quero conversar sobre minha saúde.','Preciso agendar um atendimento.'],'updated':stamp()}
     message(p,'assistant','Olá! Sou o assistente MedTech. Como posso ajudar você hoje?');event(p,'sessao','Conversa sintética criada');return p
 
 # Only explicit illustrative terms, not a comprehensive clinical protocol. Never infer absence of risk.
@@ -323,6 +323,7 @@ def reset(request:Request):
 async def chat(pid:str,body:Message):
     p=load(pid);text=body.text.strip()
     if not text:raise HTTPException(422,'Mensagem vazia')
+    if p.get('closed'):raise HTTPException(409,'Conversa concluída')
     if p['paused']:raise HTTPException(409,'Conversa pausada')
     if p.get('busy'):raise HTTPException(409,'Aguarde o processamento')
     message(p,'user',text);safety_update(p,text,[]);save(p)
@@ -382,7 +383,7 @@ async def chat(pid:str,body:Message):
             q=load(pid)
             if q.get('busy'):q['busy']=False;save(q)
         except HTTPException:pass
-PATIENT_ACTIONS={'pause','resume','booking','measure','consent','tele_request'}
+PATIENT_ACTIONS={'pause','resume','booking','measure','consent','tele_request','finish_patient'}
 TELE_FROM={'tele_schedule':('solicitada','nenhuma','cancelada','presencial'),'tele_start':('agendada',),'tele_end':('em_andamento',),'tele_cancel':('solicitada','agendada'),'tele_request':('nenhuma','cancelada','presencial')}
 TELE_TO={'tele_request':'solicitada','tele_schedule':'agendada','tele_start':'em_andamento','tele_end':'concluida','tele_cancel':'cancelada','refer_inperson':'presencial'}
 @app.post('/api/cases/{pid}/action')
@@ -396,6 +397,7 @@ def action(pid:str,b:Action,request:Request):
     elif a=='take':p['owner']='human';message(p,'human','A equipe assumiu a conversa nesta demonstração.')
     elif a=='release':p['owner']='assistant';message(p,'assistant','A conversa foi devolvida ao assistente.')
     elif a=='human':
+        if p.get('closed'):raise HTTPException(409,'Conversa concluída')
         if p['owner']!='human' or not t:raise HTTPException(409,'Assuma a conversa antes de responder')
         message(p,'human',t)
     elif a=='close_alert':
@@ -411,6 +413,12 @@ def action(pid:str,b:Action,request:Request):
         s,d=b.systolic,b.diastolic
         if s is None or d is None or not(50<=s<=300 and 30<=d<=200 and s>d):raise HTTPException(422,'Valores inválidos para demonstração')
         p['readings'].append({'s':s,'d':d,'note':t,'at':stamp()})
+    elif a in ('finish','finish_patient'):
+        by='paciente' if a=='finish_patient' else 'profissional'
+        p['generation']=p.get('generation',0)+1
+        p['closed']={'by':by,'at':stamp(),'note':t};message(p,'assistant','Conversa concluída pelo '+by+'. Obrigado!');detail='Conversa concluída pelo '+by+(' · '+t if t else '')
+    elif a=='reopen':
+        p['closed']=None;message(p,'assistant','A conversa foi reaberta pela equipe.');detail='Conversa reaberta pelo profissional'
     elif a=='consent':
         p['consent']={'at':stamp(),'version':'LGPD-demo-1'};detail='Consentimento de demonstração registrado (dados sintéticos)'
     elif a in TELE_TO:
